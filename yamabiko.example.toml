@@ -1,0 +1,124 @@
+# yamabiko.example.toml — annotated reference for every setting.
+# Copy, trim to what you need, and run:  yamabiko -config yamabiko.toml
+# (needs root on Linux / Administrator on Windows for TUN mode; SOCKS mode does not.)
+
+# ── Credentials ──────────────────────────────────────────────────────────────
+# Prefer the TSUBASA_PASSWORD env var over putting it here. Required unless every
+# node below carries its own password.
+password = "your pre-shared key"
+
+# ── Where to connect ─────────────────────────────────────────────────────────
+# Pick ONE of (a) exits or (b) nodes.
+#
+# (a) exits — simple list; all share the global password/obfs/transport. Supports
+#     seamless make-before-break switching between them (GUI / /switch).
+exits  = ["tokyo=tokyo.example:15300", "osaka=osaka.example:15300"]
+active = "tokyo"   # which exit to start on
+
+# (b) nodes — structured per-node share-links; each carries its OWN
+#     server/password/transport/obfs/sni (so a subscription with heterogeneous
+#     nodes works). Takes precedence over exits. `active` selects one by #name;
+#     yamabiko connects through that one, and moving to another is a restart.
+#     Fetch a subscription via the GUI or:  POST /subscription?url=...
+#     It is remembered in a [subscription] table the control plane writes, so
+#     fetching again replaces what it gave before and keeps nodes added by hand.
+# nodes = ["tsubasa://pw1@tokyo.example:443?transport=tcp&obfs=tls&sni=www.bing.com#Tokyo-TCP", "tsubasa://pw2@osaka.example:15300#Osaka-UDP"]
+
+# ── Transport (UDP default; TCP/TLS is the fallback when UDP is blocked) ──────
+transport    = "udp"        # udp | tcp | auto | faketcp | faketcp-auto
+                            # auto: try UDP, fall back to TCP stream
+                            # faketcp-auto: start UDP, switch to fake-TCP if UDP is scrubbed
+# tcp-sni    = "www.bing.com"  # TLS SNI for transport=tcp (wraps the stream in TLS)
+# tcp-insecure = false          # skip cert verification (self-signed fallback server)
+
+# ── TUN interface (TUN mode) ─────────────────────────────────────────────────
+tun-addr = "10.9.0.2/24"    # this client's inner address (distinct per client)
+tun      = "yamabiko0"
+tun-mtu  = 1380
+mtu      = 1452             # max bytes on the wire
+# Resolvers handed to the TUN adapter, so names resolve through the tunnel and
+# not at whichever resolver the local network hands out. IPv4 only. Leave it out for these
+# two; `dns = []` leaves the system's DNS alone. (Windows: set on the adapter
+# with the lowest interface metric. Linux: through systemd-resolved; without it
+# the system's DNS stays as it is and yamabiko says so at start.)
+dns      = ["1.1.1.1", "8.8.8.8"]
+
+# ── Wire shaping / resilience ────────────────────────────────────────────────
+window    = "auto"          # the drop window to keep out of; 'auto' self-calibrates
+policy    = "auto"          # auto | padup | split
+calibrate = true
+pmtu      = true
+keepalive = "15s"
+reorder   = true            # resequence the received stream so a packet-reordering path
+                            # (common on long international paths) doesn't make the inner TCP
+                            # false-retransmit and collapse its window. In-order traffic
+                            # is unaffected; receiver-local (no server change needed).
+paths     = 1               # sockets to the server, each a path of the one session with
+                            # its own source port. Routers send different source ports
+                            # over different links, which lose differently; each end
+                            # measures every path and sends on those that lose least.
+                            # Try 4 on a lossy long-haul path. UDP transport only.
+
+# Local control / metrics (top-level — must come before any [section]).
+control = "127.0.0.1:9301"  # GUI/CLI API: /status /switch /config /connections /nodes /subscription /logs /quit
+# metrics = "127.0.0.1:9302" # Prometheus at /metrics
+
+[fec]                       # forward error correction (set on both ends)
+enabled = true
+gen     = 16
+min     = 1
+target  = 0.001             # residual-loss budget for what this end receives
+harq    = true              # ask the peer for fresh repairs for what FEC could not rebuild
+
+[cc]                        # EXPERIMENTAL: Copa delay-based congestion control (both ends), see tsubasa's docs/how-it-works.md
+enabled = false
+compete = false
+
+[obfs]                      # outer obfuscation — REQUIRED on a public server
+enabled = true
+prefix  = "tls"             # none | tls   (tls begins each datagram like a TLS record)
+
+# ── Routing ──────────────────────────────────────────────────────────────────
+[route]
+china-direct = true                       # keep China IPs off the tunnel
+direct       = ["192.168.0.0/16"]         # extra CIDRs to keep direct
+# Rules about addresses: cidr,RANGE,direct|smart|proxy.
+# Rules about names: suffix|domain|keyword|list,VALUE,direct|proxy|block.
+#   suffix,example.com,direct   the name and everything under it
+#   domain,www.example.com,proxy
+#   keyword,tracker,block
+#   list,cn.txt,direct          a file of names beside this one
+# The most specific rule about a name wins, whatever the order.
+rules = ["cidr,8.8.8.0/24,direct", "suffix,baidu.com,direct"]
+# The tunnel carries IPv4. "block" (the default) routes the host's global IPv6
+# into the TUN and refuses it there, so applications fall back to IPv4 instead of
+# reaching IPv6 destinations outside the tunnel; "direct" leaves IPv6 to the
+# physical interface, as before.
+ipv6 = "block"
+
+# ── Per-app routing (model B) ────────────────────────────────────────────────
+# ── Names (adapter mode) ─────────────────────────────────────────────────────
+# yamabiko reads the DNS questions on its adapter and sends each name the way
+# its rule says; a name no rule names is sorted by a probe through the tunnel
+# that asks what a client in China would be told. Answers are real: no address
+# is made up.
+[names]
+enabled  = true
+auto     = true                            # sort names no rule names
+remember = true                            # keep what probes found across restarts, encrypted for this user
+domestic = ["223.5.5.5", "119.29.29.29"]   # asked outside the tunnel, for names that go direct
+probe    = ["8.8.8.8", "8.8.4.4"]          # asked through the tunnel; must honour the client-subnet option
+subnet   = "101.80.0.0/24"                 # the network in China a probe asks for (/16 to /24)
+
+[apps]
+enabled   = false           # turn the per-flow router on
+smart-dns = "1.1.1.1"       # overseas resolver the 'smart' bucket is steered to
+direct    = ["cs2.exe"]     # bypass the tunnel, out the physical NIC
+smart     = ["chrome.exe"]  # tunnel, but resolve via the overseas DNS
+proxy     = ["firefox.exe"] # fully tunnelled (also the default for unlisted apps)
+
+# ── System-proxy (SOCKS) mode — NO TUN, no admin ─────────────────────────────
+# When set, yamabiko runs a local SOCKS5 + HTTP-CONNECT proxy (point apps here)
+# instead of a TUN. Mutually exclusive with TUN mode; tun-addr may be omitted
+# (the internal userspace stack defaults to 10.9.0.2/24).
+# socks-listen = "127.0.0.1:1080"

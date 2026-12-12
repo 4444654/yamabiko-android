@@ -1,0 +1,248 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="gui/docs/logo-dark.png">
+    <img src="gui/docs/logo.png" alt="yamabiko" height="130">
+  </picture>
+</p>
+
+**English** | [日本語](README.ja.md)
+
+# yamabiko
+
+**A VPN client for unreliable links.** yamabiko sends all of a computer's
+traffic, or only the applications you choose, through a
+[tsubasa](https://github.com/AFK-in-RL/tsubasa) tunnel to a server you run,
+and decides for each connection whether it goes through the tunnel or straight
+out: by address, by application, and by name. It runs on Windows and Linux,
+as one program with one config file, and comes with a desktop panel.
+
+tsubasa is what keeps the tunnel usable on a bad path: it rebuilds lost
+packets instead of waiting for them, spreads a session over several routes,
+and keeps packets out of sizes the path drops. On a real path to Japan, eight
+routes with error correction instead of one route without took an echo test
+from 21 % lost to 0.033 %.
+
+![The panel: every exit's service mark, the exit in use as a station sign, the session's paths as tracks](gui/docs/service.png)
+
+## Getting started
+
+**1. A server.** On a Linux machine you can reach, install `tsubasa-tun` from
+[tsubasa](https://github.com/AFK-in-RL/tsubasa)
+(`go install github.com/AFK-in-RL/tsubasa/cmd/tsubasa-tun@latest`) and run it
+as root:
+
+```sh
+TSUBASA_PASSWORD='a long random secret' \
+  tsubasa-tun -mode server -tun-addr 10.9.0.1/24 -gateway -fec -obfs
+```
+
+Add `-multi` to serve more than one client; each then needs a `tun-addr` of
+its own.
+
+**2. A config file**, `yamabiko.toml`, on your computer:
+
+```toml
+password = "a long random secret"     # or leave it out and set TSUBASA_PASSWORD
+exits    = ["home=server.example:15300"]
+tun-addr = "10.9.0.2/24"
+control  = "127.0.0.1:9301"           # for the panel
+
+[fec]
+enabled = true
+
+[obfs]
+enabled = true
+```
+
+**3. Run it.** Build yamabiko first (see *Build* below), then run it with
+administrator rights, which creating the network adapter needs:
+
+- **Windows:** put `wintun.dll` from <https://www.wintun.net> next to
+  `yamabiko.exe`, then, in a terminal opened as Administrator:
+  `yamabiko.exe -config yamabiko.toml`
+- **Linux:** `sudo yamabiko -config yamabiko.toml`
+
+All traffic now goes through the tunnel, except addresses in China, which stay
+on your ordinary connection (`route.china-direct`), and names found to be
+served from China (see *How names are sorted*). Without administrator rights,
+set `socks-listen = "127.0.0.1:1080"` instead of `tun-addr` and point
+applications at that proxy.
+
+[`yamabiko.example.toml`](yamabiko.example.toml) lists every setting with
+comments; [deploy/yamabiko-windows.md](deploy/yamabiko-windows.md) has
+more on Windows, and `deploy/systemd/` a unit for Linux. The panel is built
+from `gui/`; see [gui/README.md](gui/README.md).
+
+## What it does
+
+- **Two ways to run.** A network adapter that carries all IP traffic, which
+  needs root or Administrator; or a local SOCKS5 and HTTP-CONNECT proxy, which
+  needs no privileges, whose connections a userspace TCP/IP stack carries
+  through the tunnel.
+- **Several servers.** List them in `exits` and switch without losing the
+  adapter, the routes or DNS: the old tunnel carries traffic until the new one
+  is up. When the server in use goes silent for five seconds while there is
+  traffic to send, yamabiko moves to the next by itself. `nodes` takes
+  `tsubasa://` links instead, each with its own server, password and
+  transport; moving between those is a restart.
+- **Subscriptions.** A URL that serves a list of `tsubasa://` links fills
+  `nodes`. Fetching it again replaces what it gave last time and keeps the
+  nodes you added by hand.
+- **Routing by address.** `route.china-direct` keeps a bundled list of
+  China's address ranges off the tunnel; `route.direct` adds ranges of your
+  own; `route.rules` takes rules such as `cidr,8.8.8.0/24,direct`.
+- **Routing by application.** With `[apps]` turned on, each application goes
+  into one of three groups: `direct` (not tunnelled), `smart` (tunnelled, with
+  its DNS asked of a resolver abroad, so that names which resolve differently
+  by region resolve as they do there), or `proxy` (tunnelled; the default).
+- **Routing by name**, decided at the DNS question; see the next section.
+- **A choice of what carries the tunnel.** `transport = udp | tcp | auto |
+  faketcp | faketcp-auto`: `tcp` is a TLS stream for networks that block UDP;
+  `faketcp` (Linux) gives the packets TCP headers for networks that pass TCP
+  without looking inside. `paths = 4` uses four routes to the server at once.
+- **A local control address.** `control` serves `/status`, `/switch`,
+  `/config`, `/connections`, `/nodes`, `/subscription`, `/logs` and `/quit`
+  over HTTP, to programs on this machine only: a request from another address,
+  with another `Host`, or from a web page's script is refused. `metrics`
+  serves JSON and Prometheus figures.
+- **A desktop panel.** The panel in `gui/` shows which exit is in use and how
+  each is doing, the traffic of the last two minutes, the log, the settings
+  and the subscription, and starts, stops and restarts yamabiko when the two
+  are installed side by side. The elevated yamabiko process owns the adapter
+  and the routes; the panel only talks to it.
+
+## How names are sorted
+
+In adapter mode, yamabiko reads the DNS questions applications ask, and
+decides for each name, before the application connects, whether it goes
+through the tunnel.
+
+- **Rules come first.** `route.rules` takes rules about names:
+  - `suffix,example.com,direct`: the name and every name under it
+  - `domain,www.example.com,proxy`: that name alone
+  - `keyword,tracker,block`
+  - `list,cn.txt,direct`: every name in a file beside the config, in any of
+    the forms such lists are published in
+
+  The most specific rule wins, whatever order the rules are written in.
+- **Then a probe.** For a name no rule covers, yamabiko asks a resolver,
+  through the tunnel, what a client in China would be told. If that address
+  is in China, the name is served from there: for the next six hours its
+  questions go to domestic resolvers outside the tunnel, and its traffic stays
+  outside too. Every other name stays in the tunnel and is resolved there.
+- **A whole site at once.** A probe sorts the name's site too (bilibili.com
+  for www.bilibili.com), so the site's other names go the same way without
+  each waiting for a probe. One of them whose domestic answer has no address
+  in China is probed on its own before the answer goes out; one sorted
+  foreign by its site is probed in the background, for next time.
+- **No made-up answers.** Every address an application is told is one a
+  resolver gave. Where an answer's address would otherwise go the other way
+  from its name, yamabiko adds a route for that one address before the
+  application has the answer.
+- **Remembered, encrypted.** What the probes found is kept across restarts
+  (`names.remember`, on unless turned off): AES-256-GCM under a key that
+  Windows' DPAPI seals for the account yamabiko runs as, or, on Linux, in
+  files only root can read. Turned off, what was kept is deleted.
+
+`[names]` holds the resolvers asked and the network a probe asks for. The
+panel's Names page shows which way each name went and why, and saves rules
+into effect without a restart.
+
+**How often the probe is right.** Of 163 names (Chinese sites, foreign ones,
+and foreign ones with servers in China), it agreed with a domestic resolver
+asked from China on 160. The other three, `baidu.com`, `ctrip.com` and
+`huawei.com`, answer a probe as if from abroad and so stay in the tunnel, as
+everything did before; a rule puts them right. No foreign name was sorted as
+domestic, and names sorted foreign are never asked of the domestic resolvers.
+
+## Limits
+
+- **The tunnel carries IPv4.** While it is up, yamabiko takes the machine's
+  global IPv6 traffic into the adapter and refuses it there, so that
+  applications fall back to IPv4 instead of reaching IPv6 destinations outside
+  the tunnel; `route.ipv6 = "direct"` lets IPv6 bypass the tunnel instead.
+  IPv6 on the local network is not touched. Measured on Windows 11: a TCP
+  connection to an IPv6 address is refused after about two seconds, which is
+  Windows retrying before it believes the refusal; a UDP application is not
+  told and has to time out. On Linux a connection fails in under a millisecond.
+- **DNS.** yamabiko gives its adapter resolvers (`dns`; by default `1.1.1.1`
+  and `8.8.8.8`) so that names are resolved by resolvers of your choosing,
+  through the tunnel, rather than by whichever the local network hands out.
+  On Linux this goes through systemd-resolved; where resolved does not manage
+  DNS, the system's resolvers stay as they are and yamabiko says so when it
+  starts. On Windows the adapter is given the lowest interface metric so that
+  its resolvers are asked first, but Windows may still ask another adapter's
+  when they do not answer.
+- **Routes after a crash.** yamabiko adds some 8800 routes and removes them
+  when it exits: on Windows 11 that took a tenth of a second going in and half
+  a second for the whole exit. If it is killed, the next start removes what
+  the last one left (on Windows, 8797 routes after a forced kill, and the
+  table was back to its 37 afterwards; the same on Linux); a reboot clears
+  them in any case.
+- **Names are read only where the system asks for them in the open**: UDP
+  questions on port 53, IPv4. A browser using encrypted DNS of its own, or a
+  question sent over TCP, is not read, and its names go the way their
+  addresses go. With `dns = []` the system's resolver is left as it is, and
+  if that resolver is on the local network its questions never reach the
+  adapter at all.
+- **The first question for a site no rule names waits for its probe**, about
+  one round trip to the server; later ones, for any name of the site, for six
+  hours do not. Routes for single addresses were tested on Linux, in network
+  namespaces, and on Windows 11 with administrator rights: made, found in the
+  system's own table, removed at stop, and removed by the next start after a
+  kill.
+- **The `direct` group of per-application routing is the least proven part.**
+  The code that sends a direct flow out of the physical interface is
+  unit-tested and has not been validated against real applications with
+  administrator rights. If it cannot start, those flows go through the tunnel
+  instead of failing.
+- **SOCKS mode resolves names through the tunnel**, by way of
+  `apps.smart-dns` (default `1.1.1.1`). On a network where the server cannot
+  reach that resolver, names fail while connections to addresses still work;
+  point it at one that can be reached.
+- **Not on iOS or Android.**
+
+## Build
+
+Go 1.27.3 or later.
+
+```sh
+go build ./cmd/yamabiko
+```
+
+A release is an archive per system and processor, holding the command built
+without cgo, this README, the changelog and the example config, with a
+`SHA256SUMS` file over the archives; `deploy/build-release.sh VERSION` makes
+them.
+
+`cmd/` also holds three tools that are not part of an installation: `approbe`
+and `procdump` show how per-application routing sees the processes on a
+machine (read-only, no privileges), and `genchnroute` regenerates the list of
+China's address ranges.
+
+## Relation to tsubasa
+
+yamabiko imports tsubasa's packages; what the two ends speak is tsubasa's
+wire protocol, specified in that repository's `PROTOCOL.md`. `yamabiko
+-version` prints the version of the build and of the protocol it speaks.
+
+## License
+
+The [PolyForm Noncommercial License 1.0.0](LICENSE)
+(`PolyForm-Noncommercial-1.0.0`): a source-available licence, not an
+open-source one. In short, and the licence text is what counts: anyone may
+use, change and pass on yamabiko for a noncommercial purpose, such as
+personal study, research and experiments, or a hobby project, and so may
+charities, schools, public research organisations and government
+institutions. Any commercial use, including use inside a company or a paid
+service built on it, needs a separate licence from the author: ask through
+this repository's issues. Copies passed on carry the licence and the
+`Required Notice:` line in [NOTICE](NOTICE).
+
+The libraries it is built from keep their own licences (BSD-style for the Go
+standard library and golang.org/x, Apache 2.0 for gVisor and google/btree);
+each release archive lists them, with their texts, in
+`THIRD-PARTY-LICENSES.txt`.
+
+If you send a change, you agree that the author may distribute it under these
+terms and under any other terms, commercial licences included.

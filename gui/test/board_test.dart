@@ -1,0 +1,917 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:yamabiko_gui/core.dart';
+import 'package:yamabiko_gui/main.dart';
+import 'package:yamabiko_gui/rail.dart';
+import 'package:yamabiko_gui/theme.dart';
+
+// Set with --dart-define=PREVIEW=<directory> to write pictures of the panel
+// there; the tests that draw them are skipped otherwise.
+const String previewDir = String.fromEnvironment('PREVIEW');
+
+const exits = [
+  'sendai=203.0.113.10:443',
+  'tokyo=203.0.113.7:443',
+  'omiya=203.0.113.9:443'
+];
+
+Map<String, dynamic> statusJson({bool tracks = false, bool hops = false}) => {
+      'active': exits[1],
+      'exits': exits,
+      'version': '1.0.0-rc.1',
+      'stats': {
+        'rtt_ms': 56.2,
+        'min_rtt_ms': 53.0,
+        'btlbw_mbps': 41.7,
+        'loss_pct': 3.42,
+        'window_lo': 312,
+        'window_hi': 532,
+        'max_wire': 1444,
+        'recovered': 812,
+        'delivered': 23996,
+        'bytes_up': 12 * 1024 * 1024,
+        'bytes_down': 3 * 1024 * 1024 * 1024,
+        'secured': true,
+        if (hops)
+          'hops': [
+            {
+              'hop': 1,
+              'min_rtt_ms': 21.0,
+              'loss_pct': 0.4,
+              'btlbw_mbps': 80.0,
+              'window_lo': 0,
+              'window_hi': 0
+            },
+            {
+              'hop': 2,
+              'min_rtt_ms': 32.0,
+              'loss_pct': 3.1,
+              'btlbw_mbps': 42.0,
+              'window_lo': 312,
+              'window_hi': 532
+            },
+          ],
+      },
+      if (tracks)
+        'paths': [
+          {
+            'id': 0,
+            'active': true,
+            'dead': false,
+            'loss': 0.031,
+            'rtt_ms': 55,
+            'sent': 5210,
+            'received': 5004
+          },
+          {
+            'id': 1,
+            'active': false,
+            'dead': false,
+            'loss': 0.147,
+            'rtt_ms': 89,
+            'sent': 310,
+            'received': 262
+          },
+          {
+            'id': 2,
+            'active': true,
+            'dead': false,
+            'loss': 0.028,
+            'rtt_ms': 53,
+            'sent': 5198,
+            'received': 5011
+          },
+          {
+            'id': 3,
+            'active': false,
+            'dead': true,
+            'rtt_ms': 52,
+            'sent': 40,
+            'received': 0
+          },
+        ],
+    };
+
+const nodesJson = [
+  {
+    'name': 'sendai',
+    'server': '203.0.113.10:443',
+    'transport': 'udp',
+    'rtt_ms': 61,
+    'ok': true
+  },
+  {
+    'name': 'tokyo',
+    'server': '203.0.113.7:443',
+    'transport': 'udp',
+    'rtt_ms': 56,
+    'ok': true
+  },
+  {
+    'name': 'omiya',
+    'server': '203.0.113.9:443',
+    'transport': 'udp',
+    'rtt_ms': 0,
+    'ok': false
+  },
+];
+
+// What the names page shows in a picture.
+final namesJson = {
+  'enabled': true,
+  'stats': {
+    'questions': 412,
+    'direct': 31,
+    'domestic': 208,
+    'proxy': 12,
+    'foreign': 139,
+    'blocked': 22,
+    'refused6': 96,
+    'probes': 61,
+    'routes_direct': 3,
+    'routes_tunnel': 1,
+  },
+  'recent': [
+    for (final (name, verdict, by, routed, addr) in [
+      ('www.bilibili.com', 'domestic', 'probe', '', '175.4.62.127'),
+      ('github.com', 'foreign', 'probe', '', '20.205.243.166'),
+      (
+        'www.baidu.com',
+        'direct',
+        'suffix,baidu.com,direct',
+        '',
+        '180.101.49.44'
+      ),
+      (
+        'download.windowsupdate.com',
+        'direct',
+        'suffix,windowsupdate.com,direct',
+        'direct',
+        '184.28.122.49'
+      ),
+      ('ads.tracker.example', 'block', 'keyword,tracker,block', '', ''),
+      (
+        'www.youtube.com',
+        'proxy',
+        'list,proxy.txt,proxy (youtube.com)',
+        '',
+        '142.251.157.4'
+      ),
+      ('img.alicdn.com', 'domestic', 'probe', '', '61.170.76.150'),
+    ])
+      {
+        'at': '2026-01-01T12:00:00Z',
+        'name': name,
+        'verdict': verdict,
+        'by': by,
+        'routed': routed,
+        'addrs': [if (addr.isNotEmpty) addr],
+        'count': 1,
+      }
+  ],
+};
+
+// How many polls a picture is drawn after, and the log it shows.
+const pollsDrawn = 91;
+const logLines = [
+  '2026/01/01 11:58:29 yamabiko: yamabiko0 up, addr 10.9.0.2/24 mtu 1380',
+  '2026/01/01 11:58:29 yamabiko session 2329337544: handshake round trip 56ms, post-quantum keys 55ms after it',
+  '2026/01/01 11:58:29 yamabiko tunnel up, session 2329337544 -> 203.0.113.7:443',
+  '2026/01/01 11:58:29 yamabiko: control plane at http://127.0.0.1:9301/ (/status · POST /switch?exit=NAME · /logs · POST /quit)',
+  '2026/01/01 11:58:30 yamabiko: split tunnel up — 8796 direct CIDRs (china-direct=true), default via yamabiko0',
+  '2026/01/01 11:58:30 yamabiko: IPv6 (2000::/3) is refused while the tunnel is up; route.ipv6 = "direct" lets it bypass the tunnel instead',
+  '2026/01/01 11:58:30 yamabiko: DNS via the tunnel: [1.1.1.1 8.8.8.8] (dns = [] leaves the system\'s resolvers alone)',
+  '2026/01/01 11:58:31 yamabiko calibrate: drop window 312–532 B, sending around it',
+  '2026/01/01 11:59:02 yamabiko paths: 4 open, 2 in service (1 and 3), 4 out of service',
+];
+
+void bigWindow(WidgetTester tester, [Size size = const Size(1180, 860)]) {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+Widget board(Widget child, {Look l = const Look(0, false)}) =>
+    MaterialApp(theme: buildTheme(l), home: Scaffold(body: child));
+
+void main() {
+  testWidgets('the bar wears the logo, with light lettering at night',
+      (tester) async {
+    bigWindow(tester);
+    final api = Api('http://127.0.0.1:9301',
+        client: MockClient((r) async => http.Response('[]', 503)));
+    addTearDown(api.close);
+    for (final (night, asset) in [
+      (false, 'assets/logo.png'),
+      (true, 'assets/logo-night.png')
+    ]) {
+      await tester.pumpWidget(MaterialApp(
+          theme: buildTheme(Look(0, night)),
+          home: HomeShell(api: api, findLauncher: false)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400)); // a theme fades in
+      final image = tester.widget<Image>(find.byKey(const ValueKey('logo')));
+      expect((image.image as AssetImage).assetName, asset);
+      // The files are there to be loaded, at every density they are named for.
+      for (final variant in ['', '2.0x/', '3.0x/']) {
+        final name = asset.replaceFirst('assets/', 'assets/$variant');
+        expect(File(name).existsSync(), isTrue, reason: name);
+      }
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  addressFromCheck();
+  startingTheCore();
+  trafficFigures();
+  test('an exit is a name and an address, or only an address', () {
+    expect(exitParts('tokyo=203.0.113.7:443'), ('tokyo', '203.0.113.7:443'));
+    expect(exitParts('203.0.113.7:443'), ('203.0.113.7:443', ''));
+    expect(exitParts('=x'), ('=x', ''));
+  });
+
+  test('the saved look is read back, and anything else is the default', () {
+    final l = parseLook('2 1');
+    expect((l.line, l.night), (2, true));
+    expect(parseLook('0 0').night, isFalse);
+    for (final junk in ['', '4279410088', '9 0', 'x y', '1 1 1']) {
+      final d = parseLook(junk);
+      expect((d.line, d.night), (0, false), reason: 'for "$junk"');
+    }
+  });
+
+  test('a status with several paths lists them as tracks', () {
+    final s = Status.fromJson(statusJson(tracks: true));
+    expect(s.tracks.map((t) => t.state),
+        ['In service', 'Standby', 'In service', 'Out of service']);
+    expect(s.tracks[3].loss, isNull);
+    expect(Status.fromJson(statusJson()).tracks, isEmpty);
+  });
+
+  test('an exit check reads as normal, delayed or suspended', () {
+    NodeCheck c(bool ok, int ms) => NodeCheck('n', 's', ok, ms);
+    expect(c(true, 56).service, Service.normal);
+    expect(c(true, NodeCheck.slowMs).service, Service.delayed);
+    expect(c(false, 0).service, Service.suspended);
+    expect(c(false, 0).detail, 'no answer');
+  });
+
+  testWidgets(
+      'the station sign names the exit in use, and its neighbours switch to them',
+      (tester) async {
+    bigWindow(tester);
+    final switched = <String>[];
+    await tester.pumpWidget(board(DashboardView(
+      status: Status.fromJson(statusJson()),
+      error: null,
+      switching: false,
+      pending: null,
+      onSwitch: switched.add,
+      onRetry: () async {},
+    )));
+    final name =
+        tester.widget<Text>(find.byKey(const ValueKey('station-name')));
+    expect(name.data, 'tokyo');
+    expect(find.text('203.0.113.7:443'), findsOneWidget);
+    expect(find.text('YB'), findsOneWidget);
+    expect(find.text('02'), findsOneWidget);
+
+    // The exits before and after it in the list are the stations either side:
+    // the one before on the left, the one after on the right.
+    Finder onSign(String text) => find.descendant(
+        of: find.byType(StationSign), matching: find.text(text));
+    expect(tester.getCenter(onSign('sendai')).dx,
+        lessThan(tester.getCenter(onSign('tokyo')).dx));
+    expect(tester.getCenter(onSign('omiya')).dx,
+        greaterThan(tester.getCenter(onSign('tokyo')).dx));
+    await tester.tap(find.widgetWithText(TextButton, 'omiya'));
+    await tester.tap(find.widgetWithText(TextButton, 'sendai'));
+    expect(switched, [exits[2], exits[0]]);
+
+    // A tile on the service board switches too; the one in use does not.
+    await tester.tap(find.byKey(ValueKey('exit:${exits[0]}')));
+    await tester.tap(find.byKey(ValueKey('exit:${exits[1]}')));
+    expect(switched, [exits[2], exits[0], exits[0]]);
+  });
+
+  testWidgets('the service board marks each exit by its last check',
+      (tester) async {
+    bigWindow(tester);
+    final checks = {
+      for (final n in nodesJson) n['name'] as String: NodeCheck.fromJson(n),
+    };
+    await tester.pumpWidget(board(DashboardView(
+      status: Status.fromJson(statusJson()),
+      error: null,
+      switching: false,
+      pending: null,
+      onSwitch: (_) {},
+      onRetry: () async {},
+      checks: checks,
+    )));
+    Service markOf(String exit) => tester
+        .widget<ServiceMark>(find.descendant(
+            of: find.byKey(ValueKey('exit:$exit')),
+            matching: find.byType(ServiceMark)))
+        .service;
+    expect(markOf(exits[0]), Service.normal);
+    expect(markOf(exits[2]), Service.suspended);
+    expect(find.text('no answer'), findsOneWidget);
+    expect(find.text('56 ms'), findsOneWidget);
+  });
+
+  testWidgets('an exit not checked yet has the unknown mark, not a verdict',
+      (tester) async {
+    bigWindow(tester);
+    await tester.pumpWidget(board(DashboardView(
+      status: Status.fromJson(statusJson()),
+      error: null,
+      switching: false,
+      pending: null,
+      onSwitch: (_) {},
+      onRetry: () async {},
+    )));
+    final marks = tester
+        .widgetList<ServiceMark>(find.byType(ServiceMark))
+        .map((m) => m.service);
+    expect(marks, everyElement(Service.unknown));
+    expect(find.text('not checked yet'), findsOneWidget);
+  });
+
+  testWidgets('figures that were not measured are dashes, not zeroes',
+      (tester) async {
+    bigWindow(tester);
+    final j = statusJson();
+    (j['stats'] as Map<String, dynamic>)
+      ..['rtt_ms'] = 0
+      ..['min_rtt_ms'] = 0
+      ..['btlbw_mbps'] = 0
+      ..['window_lo'] = 0
+      ..['window_hi'] = 0;
+    await tester.pumpWidget(board(DashboardView(
+      status: Status.fromJson(j),
+      error: null,
+      switching: false,
+      pending: null,
+      onSwitch: (_) {},
+      onRetry: () async {},
+      rateUp: 0,
+      rateDown: 0,
+    )));
+    expect(find.textContaining('0.0 ms', findRichText: true), findsNothing);
+    expect(find.textContaining('— ms', findRichText: true), findsOneWidget);
+    expect(find.textContaining('— Mbit/s', findRichText: true), findsOneWidget);
+    expect(find.text('none', findRichText: true), findsOneWidget);
+    expect(find.text('not measured on this session'), findsOneWidget);
+  });
+
+  testWidgets(
+      'with no core the board says service is suspended and offers to try again',
+      (tester) async {
+    bigWindow(tester);
+    var retried = 0;
+    await tester.pumpWidget(board(DashboardView(
+      status: null,
+      error: 'Connection refused',
+      switching: false,
+      pending: null,
+      onSwitch: (_) {},
+      onRetry: () async => retried++,
+    )));
+    expect(find.text('Service suspended'), findsOneWidget);
+    expect(find.text('Connection refused'), findsOneWidget);
+    await tester.tap(find.text('Try again'));
+    expect(retried, 1);
+    // The panel does not know where yamabiko is: nothing to start it with.
+    expect(find.text('Start service'), findsNothing);
+  });
+
+  testWidgets(
+      'the shell checks every exit once when it opens, and again when asked',
+      (tester) async {
+    bigWindow(tester);
+    var nodeCalls = 0;
+    final api = Api('http://127.0.0.1:9301', client: MockClient((r) async {
+      if (r.url.path == '/status') {
+        return http.Response(jsonEncode(statusJson(tracks: true)), 200);
+      }
+      if (r.url.path == '/nodes') {
+        nodeCalls++;
+        return http.Response(jsonEncode(nodesJson), 200);
+      }
+      return http.Response('{}', 200);
+    }));
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(
+        theme: buildTheme(const Look(0, false)), home: HomeShell(api: api)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(nodeCalls, 1);
+    expect(find.text('no answer'), findsOneWidget);
+    expect(find.text('2 of 4 in service'), findsOneWidget);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Check'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(nodeCalls, 2);
+    // The status poll runs every second; several seconds add no more checks.
+    await tester.pump(const Duration(seconds: 3));
+    expect(nodeCalls, 2);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  group('pictures', () {
+    setUpAll(() async {
+      final root = Platform.environment['FLUTTER_ROOT'];
+      if (root == null) {
+        return;
+      }
+      Future<void> load(String family, List<String> files) async {
+        final loader = FontLoader(family);
+        for (final f in files) {
+          final file = File(f);
+          if (!file.existsSync()) {
+            continue;
+          }
+          loader
+              .addFont(file.readAsBytes().then((b) => ByteData.view(b.buffer)));
+        }
+        await loader.load();
+      }
+
+      final fonts = '$root/bin/cache/artifacts/material_fonts';
+      await load('Roboto', [
+        '$fonts/Roboto-Regular.ttf',
+        '$fonts/Roboto-Medium.ttf',
+        '$fonts/Roboto-Bold.ttf',
+        '$fonts/Roboto-Black.ttf'
+      ]);
+      await load('MaterialIcons', ['$fonts/MaterialIcons-Regular.otf']);
+      await load('Noto Sans JP', [r'C:\Windows\Fonts\NotoSansJP-VF.ttf']);
+      await load('Consolas', [r'C:\Windows\Fonts\consola.ttf']);
+    });
+
+    Future<void> picture(WidgetTester tester, String name, Look l,
+        {int tab = 0, Size size = const Size(1180, 860)}) async {
+      bigWindow(tester, size);
+      var polls = 0;
+      var down = 3 * 1024 * 1024 * 1024, up = 12 * 1024 * 1024;
+      var at = DateTime(2026, 1, 1, 12);
+      final api = Api('http://127.0.0.1:9301', client: MockClient((r) async {
+        switch (r.url.path) {
+          case '/status':
+            // A minute and a half of traffic that rises and falls, ending on
+            // 5.2 MB more down and 0.4 MB more up in the last second.
+            polls++;
+            final back = (pollsDrawn - polls).clamp(0, pollsDrawn);
+            down +=
+                (5200000 * (1 - 0.62 * math.sin(back * 0.19).abs())).round();
+            up += (400000 * (1 + 1.9 * math.pow(math.sin(back * 0.11), 2)))
+                .round();
+            final j = statusJson(tracks: true, hops: true);
+            (j['stats'] as Map<String, dynamic>)
+              ..['bytes_down'] = down
+              ..['bytes_up'] = up;
+            return http.Response(jsonEncode(j), 200);
+          case '/names':
+            return http.Response.bytes(utf8.encode(jsonEncode(namesJson)), 200,
+                headers: {'content-type': 'application/json; charset=utf-8'});
+          case '/logs':
+            return http.Response.bytes(
+                utf8.encode(jsonEncode({
+                  'last': logLines.length,
+                  'lines': [
+                    for (var i = 0; i < logLines.length; i++)
+                      {'n': i + 1, 'text': logLines[i]}
+                  ]
+                })),
+                200,
+                headers: {'content-type': 'application/json; charset=utf-8'});
+          case '/nodes':
+            return http.Response(jsonEncode(nodesJson), 200);
+          case '/connections':
+            return http.Response(
+                jsonEncode([
+                  {
+                    'proto': 'tcp',
+                    'local': '10.9.0.2:51820',
+                    'remote': '142.250.1.1:443',
+                    'pid': 4120,
+                    'app': 'browser.exe'
+                  },
+                  {
+                    'proto': 'udp',
+                    'local': '10.9.0.2:61234',
+                    'remote': '1.1.1.1:53',
+                    'pid': 912,
+                    'app': 'resolver.exe'
+                  },
+                ]),
+                200);
+          case '/config/fields':
+            return http.Response(
+                jsonEncode({
+                  'active': 'tokyo',
+                  'exits': exits,
+                  'tun_mtu': 1380,
+                  'mtu': 1452,
+                  'fec_gen': 16,
+                  'fec_min': 1,
+                  'paths': 4,
+                  'transport': 'udp',
+                  'policy': 'auto',
+                  'window': 'auto',
+                  'calibrate': true,
+                  'pmtu': true,
+                  'reorder': true,
+                  'fec_enabled': true,
+                  'apps_enabled': true,
+                  'apps_direct': ['game.exe'],
+                  'apps_smart': ['browser.exe', 'mail.exe'],
+                  'apps_proxy': ['updater.exe'],
+                  'apps_smart_dns': '1.1.1.1',
+                  'route_rules': [
+                    'suffix,baidu.com,direct',
+                    'suffix,windowsupdate.com,direct',
+                    'keyword,tracker,block',
+                    'list,proxy.txt,proxy'
+                  ],
+                  'names_auto': true,
+                }),
+                200);
+        }
+        return http.Response('{}', 200);
+      }));
+      addTearDown(api.close);
+      final key = GlobalKey();
+      await tester.pumpWidget(RepaintBoundary(
+          key: key,
+          child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: buildTheme(l),
+              home: HomeShell(api: api, now: () => at))));
+      await tester.pump();
+      // Pictures are decoded off the test's clock: have the logo ready.
+      await tester.runAsync(() => precacheImage(
+          AssetImage(l.night ? 'assets/logo-night.png' : 'assets/logo.png'),
+          tester.element(find.byType(HomeShell))));
+      await tester.pump(const Duration(milliseconds: 60));
+      for (var i = 1; i < pollsDrawn; i++) {
+        at = at.add(
+            const Duration(seconds: 1)); // each poll after the first: a rate
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+      if (tab > 0) {
+        await tester.tap(find.byType(TopTab).at(tab));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      await tester.runAsync(() async {
+        final boundary =
+            key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+        final image = await boundary.toImage();
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        final out = File('$previewDir/$name.png');
+        out.parent.createSync(recursive: true);
+        out.writeAsBytesSync(bytes!.buffer.asUint8List());
+      });
+      await tester.pumpWidget(const SizedBox());
+    }
+
+    testWidgets('service, by day',
+        (t) => picture(t, 'service-day', const Look(0, false)));
+    testWidgets(
+        'service, the whole page',
+        (t) => picture(t, 'service-whole', const Look(0, false),
+            size: const Size(1180, 1240)));
+    testWidgets('service, by night',
+        (t) => picture(t, 'service-night', const Look(0, true)));
+    testWidgets('service, another line',
+        (t) => picture(t, 'service-tsubasa', const Look(1, false)));
+    testWidgets(
+        'apps', (t) => picture(t, 'apps', const Look(0, false), tab: 1));
+    testWidgets(
+        'names',
+        (t) => picture(t, 'names', const Look(0, false),
+            tab: 2, size: const Size(1180, 1180)));
+    testWidgets('connections',
+        (t) => picture(t, 'connections', const Look(0, false), tab: 3));
+    testWidgets('log', (t) => picture(t, 'log', const Look(0, false), tab: 4));
+    testWidgets('settings',
+        (t) => picture(t, 'settings', const Look(0, false), tab: 5));
+  },
+      skip: previewDir.isEmpty
+          ? 'pass --dart-define=PREVIEW=<directory> to draw them'
+          : null);
+}
+
+// The core lists exits configured as name=host:port by name alone; the sign
+// then takes the address from the last check of that exit.
+void addressFromCheck() {
+  testWidgets('a named exit shows the address its check found', (tester) async {
+    bigWindow(tester);
+    final j = statusJson()
+      ..['active'] = 'tokyo'
+      ..['exits'] = ['sendai', 'tokyo', 'omiya'];
+    Widget dash(Map<String, NodeCheck> checks) => board(DashboardView(
+          status: Status.fromJson(j),
+          error: null,
+          switching: false,
+          pending: null,
+          onSwitch: (_) {},
+          onRetry: () async {},
+          checks: checks,
+        ));
+    await tester.pumpWidget(dash(const {}));
+    expect(find.text('203.0.113.7:443'), findsNothing);
+    await tester.pumpWidget(dash({
+      for (final n in nodesJson) n['name'] as String: NodeCheck.fromJson(n),
+    }));
+    expect(
+        find.descendant(
+            of: find.byType(StationSign),
+            matching: find.text('203.0.113.7:443')),
+        findsOneWidget);
+  });
+}
+
+// Rates come from the difference between two polls of the core's byte counts;
+// there is none to show before the second, and none across a core that was
+// restarted and counts from nothing again.
+void trafficFigures() {
+  test('a rate and an amount read as a person would say them', () {
+    expect(rateParts(null), ('—', 'Mbit/s'));
+    expect(rateParts(0), ('0', 'kbit/s'));
+    expect(rateParts(50000), ('400', 'kbit/s'));
+    expect(rateParts(1250000), ('10.0', 'Mbit/s'));
+    expect(amount(512), '512 B');
+    expect(amount(12 * 1024 * 1024), '12.0 MB');
+    expect(amount(3 * 1024 * 1024 * 1024), '3.0 GB');
+  });
+
+  testWidgets('the shell turns two polls into a rate', (tester) async {
+    bigWindow(tester);
+    var down = 1000000, up = 500000;
+    final api = Api('http://127.0.0.1:9301', client: MockClient((r) async {
+      if (r.url.path == '/status') {
+        final j = statusJson();
+        (j['stats'] as Map<String, dynamic>)
+          ..['bytes_down'] = down
+          ..['bytes_up'] = up;
+        return http.Response(jsonEncode(j), 200);
+      }
+      return http.Response('[]', 200);
+    }));
+    addTearDown(api.close);
+    var at = DateTime(2026, 1, 1, 12);
+    await tester.pumpWidget(MaterialApp(
+        theme: buildTheme(const Look(0, false)),
+        home: HomeShell(api: api, now: () => at)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    DashboardView dash() =>
+        tester.widget<DashboardView>(find.byType(DashboardView));
+    expect(dash().rateDown, isNull, reason: 'one poll is not a rate');
+    expect(find.byKey(const ValueKey('secured')), findsOneWidget);
+
+    down += 2500000; // 2.5 MB more by the next poll, a second later
+    up += 125000;
+    at = at.add(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(dash().rateDown, isNotNull);
+    expect(dash().rateDown, 2500000);
+    expect(dash().rateUp, 125000);
+    expect(
+        find.descendant(
+            of: find.byType(Figure),
+            matching: find.textContaining('20.0 Mbit/s', findRichText: true)),
+        findsOneWidget);
+    // The chart has that one sample, and a scale that holds it.
+    expect(dash().history, [(2500000.0, 125000.0)]);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('chart-scale'))).data,
+        'to 20.0 Mbit/s');
+
+    down = 10; // the core was restarted
+    up = 10;
+    at = at.add(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(dash().rateDown, isNull);
+    expect(dash().history.length, 1, reason: 'no rate, no sample');
+
+    down += 125000; // and counts on from there
+    at = at.add(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(dash().history, [(2500000.0, 125000.0), (125000.0, 0.0)]);
+
+    // The chart holds two minutes: after that the oldest sample makes room.
+    for (var i = 0; i < 119; i++) {
+      down += 1000;
+      at = at.add(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(dash().history.length, 120);
+    expect(dash().history.first, (125000.0, 0.0));
+    expect(dash().history.last, (1000.0, 0.0));
+    await tester.pumpWidget(const SizedBox());
+  });
+}
+
+// Set with --dart-define=CORE_SMOKE=<directory holding yamabiko.exe and a
+// gui-start.toml that listens as a proxy> to start a real core with the
+// launcher. Skipped otherwise.
+const String coreSmokeDir = String.fromEnvironment('CORE_SMOKE');
+
+void startingTheCore() {
+  test('the launcher finds yamabiko beside the panel, or where it is told', () {
+    final files = {
+      r'C:\Apps\yamabiko\yamabiko.exe',
+      r'C:\Apps\yamabiko\yamabiko.toml',
+      '/opt/y/core',
+      '/etc/y.toml'
+    };
+    final beside = CoreLauncher.find(
+        environment: const {},
+        panelExecutable: r'C:\Apps\yamabiko\yamabiko_gui.exe',
+        windows: true,
+        exists: files.contains);
+    expect((beside?.core, beside?.config),
+        (r'C:\Apps\yamabiko\yamabiko.exe', r'C:\Apps\yamabiko\yamabiko.toml'));
+    final told = CoreLauncher.find(
+        environment: const {
+          'YAMABIKO_CORE': '/opt/y/core',
+          'YAMABIKO_CONFIG': '/etc/y.toml'
+        },
+        panelExecutable: '/usr/bin/yamabiko_gui',
+        windows: false,
+        exists: files.contains);
+    expect((told?.core, told?.config), ('/opt/y/core', '/etc/y.toml'));
+    // Either one missing, and there is nothing to start.
+    expect(
+        CoreLauncher.find(
+            environment: const {},
+            panelExecutable: r'C:\Elsewhere\yamabiko_gui.exe',
+            windows: true,
+            exists: files.contains),
+        isNull);
+    expect(
+        CoreLauncher.find(
+            environment: const {},
+            panelExecutable: r'C:\Apps\yamabiko\yamabiko_gui.exe',
+            windows: true,
+            exists: (p) => p.endsWith('.exe')),
+        isNull);
+  });
+
+  test('a configuration needs rights unless it only listens as a proxy', () {
+    expect(CoreLauncher.needsRights('tun-addr = "10.9.0.2/24"\n'), isTrue);
+    expect(
+        CoreLauncher.needsRights('socks-listen = "127.0.0.1:1080"\n'), isFalse);
+    expect(
+        CoreLauncher.needsRights(
+            "server = \"x:1\"\r\n  socks-listen='127.0.0.1:1080'  # proxy\r\n"),
+        isFalse);
+    expect(
+        CoreLauncher.needsRights(
+            'socks-listen = ""\ntun-addr = "10.9.0.2/24"\n'),
+        isTrue);
+    expect(CoreLauncher.needsRights('# socks-listen = "127.0.0.1:1080"\n'),
+        isTrue);
+    // Only the top-level key counts: one inside a table is another setting.
+    expect(
+        CoreLauncher.needsRights('[other]\nsocks-listen = "127.0.0.1:1080"\n'),
+        isTrue);
+  });
+
+  test(
+      'the command is yamabiko itself, or the system prompt for rights around it',
+      () {
+    const l = CoreLauncher(
+        r"C:\My Apps\it's\yamabiko.exe", r'C:\My Apps\yamabiko.toml');
+    final (plainExe, plainArgs) = l.command(windows: true, withRights: false);
+    expect(plainExe, l.core);
+    expect(plainArgs, ['-config', l.config]);
+    final (exe, args) = l.command(windows: true, withRights: true);
+    expect(exe, 'powershell.exe');
+    expect(
+        args.last,
+        "Start-Process -FilePath 'C:\\My Apps\\it''s\\yamabiko.exe' "
+        "-ArgumentList '-config','\"C:\\My Apps\\yamabiko.toml\"' -Verb RunAs -WindowStyle Hidden");
+    const u = CoreLauncher('/opt/y/yamabiko', '/etc/y.toml');
+    final (unixExe, unixArgs) = u.command(windows: false, withRights: true);
+    expect(unixExe, 'pkexec');
+    expect(unixArgs, ['/opt/y/yamabiko', '-config', '/etc/y.toml']);
+  });
+
+  testWidgets('with yamabiko beside it, the suspended board offers to start it',
+      (tester) async {
+    bigWindow(tester);
+    var started = 0;
+    Widget suspended({required bool starting}) => board(DashboardView(
+          status: null,
+          error: null,
+          switching: false,
+          pending: null,
+          onSwitch: (_) {},
+          onRetry: () async {},
+          onStart: () async => started++,
+          starting: starting,
+        ));
+    await tester.pumpWidget(suspended(starting: false));
+    await tester.tap(find.text('Start service'));
+    expect(started, 1);
+    await tester.pumpWidget(suspended(starting: true));
+    await tester.tap(find.text('Start service'));
+    expect(started, 1, reason: 'not twice while one start is under way');
+  });
+
+  test('a real yamabiko, started by the launcher, answers its control address',
+      () async {
+    const core = '$coreSmokeDir\\yamabiko.exe',
+        config = '$coreSmokeDir\\gui-start.toml';
+    final launcher = CoreLauncher.find(
+        environment: const {'YAMABIKO_CORE': core, 'YAMABIKO_CONFIG': config},
+        panelExecutable: core,
+        windows: true);
+    expect(launcher, isNotNull);
+    await launcher!.start();
+    // The test binding answers every HTTP request itself; this one is real.
+    final overrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = overrides);
+    final api = Api('http://127.0.0.1:9301');
+    Status? status;
+    for (var i = 0; i < 30 && status == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      try {
+        status = await api.status();
+      } catch (_) {}
+    }
+    addTearDown(api.close);
+    expect(status, isNotNull, reason: 'no /status from the core within 15 s');
+    // ignore: avoid_print
+    print(
+        'core up: active ${status!.active}, secured ${status.secured}, ${status.tracks.length} tracks');
+
+    // Its log can be read, and reading on from the end gives nothing twice.
+    final log = await api.logs(0);
+    expect(log.lines.map((l) => l.text).join('\n'), contains('control plane'));
+    expect((await api.logs(log.last)).lines.where((l) => l.n <= log.last),
+        isEmpty);
+
+    // Stopped through the control plane it goes away; started again it is back
+    // on the same address, counting its log from one.
+    Future<bool> gone() async {
+      for (var i = 0; i < 25; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        try {
+          await api.status();
+        } catch (_) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    final asked = DateTime.now();
+    await api.quit();
+    expect(await gone(), isTrue, reason: 'still answering 5 s after /quit');
+    final stopped = DateTime.now().difference(asked);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await launcher.start();
+    Status? again;
+    for (var i = 0; i < 30 && again == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      try {
+        again = await api.status();
+      } catch (_) {}
+    }
+    expect(again, isNotNull, reason: 'the second start did not come up');
+    final relog = await api.logs(log.last + 1000);
+    expect(relog.lines.first.n, 1);
+    // ignore: avoid_print
+    print(
+        'stopped in ${stopped.inMilliseconds} ms, up again, ${relog.lines.length} log lines');
+    await api.quit(); // leave nothing running
+    expect(await gone(), isTrue);
+  },
+      skip: coreSmokeDir.isEmpty
+          ? 'pass --dart-define=CORE_SMOKE=<directory> to start a real core'
+          : null,
+      timeout: const Timeout(Duration(seconds: 80)));
+}
