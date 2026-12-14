@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/AFK-in-RL/tsubasa/conf"
+	"github.com/AFK-in-RL/yamabiko/internal/socks"
 )
 
 func TestComposeTOMLPreservesNewTransportFields(t *testing.T) {
@@ -289,5 +290,117 @@ subnet = "101.80.0.0/16"
 	nc, err := parseNamesConfig(mustDoc(t, composeTOML(f, "pw")))
 	if err != nil || !nc.Enabled || !nc.Auto {
 		t.Errorf("defaults after a partial form: %+v %v", nc, err)
+	}
+}
+
+// Every setting yamabiko reads survives the settings form: a key the form
+// does not carry would be dropped from the file the first time the panel
+// saves it.
+func TestFieldsKeepEveryKnownKey(t *testing.T) {
+	t.Setenv("TSUBASA_PASSWORD", "")
+	key, _ := socks.NewKey()
+	full := mustDoc(t, `
+password = "pw"
+exits = ["a=198.51.100.1:443"]
+active = "a"
+tun-addr = "10.9.0.2/24"
+tun = "yb0"
+tun-mtu = 1380
+mtu = 1452
+window = "auto"
+policy = "auto"
+calibrate = true
+pmtu = true
+keepalive = "15s"
+report = "30s"
+autotune = "1m"
+verbose = true
+metrics = "127.0.0.1:9302"
+control = "127.0.0.1:9301"
+transport = "tcp"
+tcp-sni = "example.com"
+tcp-insecure = true
+socks-listen = "0.0.0.0:1080"
+reorder = true
+paths = 2
+dns = ["9.9.9.9"]
+[fec]
+enabled = true
+gen = 16
+min = 2
+target = 0.001
+harq = true
+[cc]
+enabled = true
+compete = true
+[obfs]
+enabled = true
+prefix = "tls"
+[route]
+china-direct = true
+direct = ["192.0.2.0/24"]
+rules = ["suffix,example.com,direct"]
+ipv6 = "direct"
+[apps]
+enabled = true
+smart-dns = "1.1.1.1"
+direct = ["a.exe"]
+smart = ["b.exe"]
+proxy = ["c.exe"]
+[names]
+enabled = true
+auto = true
+remember = true
+domestic = ["223.5.5.5"]
+probe = ["8.8.8.8"]
+subnet = "101.80.0.0/24"
+serve-stale = "2h"
+[streams]
+tcp = false
+udp = true
+[socks]
+allow = ["100.64.0.0/10"]
+no-key = ["192.168.1.50"]
+[gateway]
+enabled = false
+lan = ["192.168.1.0/24"]
+[socks-keys]
+phone = "`+key+`"
+[subscription]
+url = "https://example.com/sub"
+updated = "2026-12-13T00:00:00Z"
+nodes = ["tsubasa://pw@198.51.100.2:443#b"]
+`)
+	// nodes, which SOCKS mode does not take yet, in a config of their own.
+	withNodes := mustDoc(t, `
+password = "pw"
+nodes = ["tsubasa://pw@198.51.100.2:443#b"]
+active = "b"
+tun-addr = "10.9.0.2/24"
+`)
+	// The test's configs must name every key yamabiko knows, or it tests less
+	// than it says.
+	for k := range knownKeys {
+		if k != "server" && !full.Has(k) && !withNodes.Has(k) { // server: the old spelling of exits
+			t.Errorf("the test config lacks %s", k)
+		}
+	}
+	for _, doc := range []*conf.Doc{full, withNodes} {
+		if err := validateYamabikoDoc(doc); err != nil {
+			t.Fatal(err)
+		}
+		again := mustDoc(t, composeTOML(fieldsFromDoc(doc), "pw"))
+		if err := validateYamabikoDoc(again); err != nil {
+			t.Fatal(err)
+		}
+		for _, k := range doc.Keys() {
+			if !again.Has(k) {
+				t.Errorf("%s was dropped", k)
+				continue
+			}
+			if a, b := strings.Join(doc.Strs(k), ","), strings.Join(again.Strs(k), ","); a != b {
+				t.Errorf("%s: %q became %q", k, a, b)
+			}
+		}
 	}
 }

@@ -22,6 +22,10 @@ type linuxMatcher struct {
 	gate  refreshGate // bounds re-reads on a miss
 }
 
+// Supported reports whether this system has a way to tell which process a
+// connection belongs to.
+func Supported() bool { return true }
+
 // New returns a Linux matcher backed by /proc socket and process tables.
 func New() Matcher { return &linuxMatcher{byKey: make(map[uint32][]int)} }
 

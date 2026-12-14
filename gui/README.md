@@ -68,8 +68,14 @@ active  = "tokyo"
 ```
 
 Then this app shows the live path (RTT / bandwidth / loss / window / per-hop /
-FEC recovery) and lets you switch exits seamlessly (make-before-break: the TUN,
-routes and DNS never drop — only the wire re-handshakes).
+FEC recovery) and moves to another exit or node without a restart: the new one
+is reached beside the one in use, the sign changes once it answers, and
+connections under way finish on the one they began on.
+
+The panel speaks English, Chinese and Japanese: English until another is
+chosen with the language button in the bar, beside the one for the line
+colour. On Windows and Linux its window has no title bar of the system's:
+the bar across the top moves the window and carries its three buttons.
 
 The panel and yamabiko are two programs: yamabiko owns the adapter and the
 routes and needs administrator rights for them; the panel only talks to it.
@@ -95,13 +101,28 @@ last two minutes of the application's traffic through the tunnel.
 ![The log page](docs/log.png)
 
 The **Names** page shows which way each name has been going and why (a rule,
-or a probe that found it served from China or from abroad), says which way a
+or a probe that found it served domestically or from elsewhere), says which way a
 name would go before anything asks for it, and edits the rules about names,
 which take effect when saved.
 
 ![The names page](docs/names.png)
 
+The **Devices** page is for a yamabiko that serves other machines on the
+network as their proxy (`socks-listen`). It makes a key for each device,
+shows the server, port, user name and key to type into the device's proxy
+settings, or the same as a QR code to scan, and revokes a key. Both take
+effect within seconds, without a restart.
+
+![The devices page](docs/devices.png)
+
 ## Verification
+
+Build the panel for a release from clean (`flutter clean`, then `flutter
+build windows --release`). A release build keeps of the icon font only the
+icons the code uses, and Flutter has left an older build's font in place:
+the panel then shows blanks for the icons added since. `python
+tool/check_icons.py <Release folder>` checks a built panel for that, and
+`deploy/build-release.sh` runs it before it packs one.
 
 Run `flutter analyze` and `flutter test` before a release. The tests cover the
 control API client, configuration editor loading/synchronization, and the

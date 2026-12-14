@@ -19,7 +19,7 @@ mtu      = 1452
 # dns = ["1.1.1.1", "8.8.8.8"]  # resolvers given to the TUN (these are the default); [] = leave system DNS alone
 transport = "udp"           # udp | tcp | auto | faketcp | faketcp-auto
                             # auto: UDP, then TCP stream fallback
-                            # faketcp-auto: UDP, then fake-TCP if UDP is scrubbed
+                            # faketcp-auto: UDP, then fake-TCP if UDP stops getting through
                             # fake-TCP currently needs Linux + root/CAP_NET_RAW
 
 # paths = 4                 # sockets to the server, each a path with its own source port; the
@@ -45,11 +45,11 @@ enabled = false             # EXPERIMENTAL: Copa delay-based pacing (see tsubasa
 compete = false
 
 [obfs]
-enabled = true              # hide the wire fingerprint (enable on the server too)
+enabled = true              # leave no fixed bytes on the wire (enable on the server too)
 prefix  = "tls"             # none | tls — need NOT match the server; autotune can adapt it
 
 [route]
-china-direct = true         # keep China IPs (embedded chnroute set) on the direct path
+china-direct = true         # keep domestic addresses (the built-in list: mainland China) on the direct path
 direct = []                 # extra CIDRs to keep direct, e.g. ["192.0.2.0/24"]
 ipv6 = "block"              # block: refuse IPv6 while the tunnel is up (it carries IPv4 only) | direct: let it bypass
 # Everything not kept direct goes through the tunnel. Existing on-link routes

@@ -70,6 +70,10 @@ type Options struct {
 	// packets the desk must let through untouched.
 	Own    func(port uint16) bool
 	Routes HostRouter
+	// ServeStale keeps the answers that come through the tunnel and gives
+	// them again, until their TTL and for this long after, while a question
+	// renews them (cache.go). Zero keeps none.
+	ServeStale time.Duration
 	// ToApp writes a packet to the adapter, towards the applications.
 	ToApp func([]byte) error
 	Logf  func(format string, args ...any)
@@ -105,6 +109,9 @@ type Stats struct {
 	Probes       uint64 `json:"probes"`        // probes sent
 	ProbesFailed uint64 `json:"probes_failed"` // probes that got no answer
 	Failed       uint64 `json:"failed"`        // questions the desk could not get answered
+	Cached       uint64 `json:"cached"`        // answered from an answer kept, still holding
+	Stale        uint64 `json:"stale"`         // answered from one kept past its TTL, while renewed
+	Renewed      uint64 `json:"renewed"`       // answers kept anew by a renewing question
 	Conflicts    uint64 `json:"conflicts"`     // a name ruled direct on an address held in the tunnel
 	RoutesTunnel int    `json:"routes_tunnel"`
 	RoutesDirect int    `json:"routes_direct"`
@@ -174,6 +181,8 @@ type Desk struct {
 	settled   map[holdKey]settle // questions answered at home whose tunnel answers are to be dropped
 	learned   uint64             // bumped whenever a probe sorts a name or a site
 	decisions map[string]*Decision
+	cache     map[cacheKey]*cached // answers the tunnel brought, kept (cache.go)
+	renewals  map[holdKey]renewal  // questions let through to renew one
 	stats     Stats
 	queue     []job
 	pending   int // route changes queued and not yet made
@@ -206,6 +215,8 @@ func New(opt Options) *Desk {
 		confirm:   map[string]bool{},
 		settled:   map[holdKey]settle{},
 		decisions: map[string]*Decision{},
+		cache:     map[cacheKey]*cached{},
+		renewals:  map[holdKey]renewal{},
 		wake:      make(chan struct{}, 1),
 		workers:   make(chan struct{}, maxWorkers),
 	}
@@ -229,6 +240,8 @@ func (d *Desk) SetRules(r *Rules) bool {
 	}
 	d.rules.Store(r)
 	d.enqueue(d.table.reset(), nil)
+	clear(d.cache) // answers asked under the old rules, which may send their names elsewhere
+	clear(d.renewals)
 	return true
 }
 
@@ -257,6 +270,7 @@ func (d *Desk) Run(ctx context.Context) {
 					delete(d.settled, k)
 				}
 			}
+			d.sweepCacheLocked(now)
 			d.mu.Unlock()
 		}
 	}
@@ -357,13 +371,13 @@ func (d *Desk) RouteOutbound(pkt []byte) (forward bool) {
 		return false
 	case Proxy:
 		d.count(func(s *Stats) { s.Questions++; s.Proxy++ })
-		return true
+		return d.onward(u, q, Decision{Verdict: "proxy", By: rule.Text}, now)
 	}
 	d.mu.Lock()
 	d.stats.Questions++
 	if !d.opt.Auto {
 		d.mu.Unlock()
-		return true
+		return d.onward(u, q, Decision{}, now)
 	}
 	if c, ok := d.sorted(d.classes, q.Name, now); ok {
 		if c.domestic {
@@ -374,7 +388,7 @@ func (d *Desk) RouteOutbound(pkt []byte) (forward bool) {
 		}
 		d.stats.Foreign++
 		d.mu.Unlock()
-		return true
+		return d.onward(u, q, Decision{Verdict: "foreign", By: "probe"}, now)
 	}
 	// A probe of this name that failed a moment ago: no new one until the
 	// next is due.
@@ -396,14 +410,14 @@ func (d *Desk) RouteOutbound(pkt []byte) (forward bool) {
 			d.confirmLocked(q.Name) // a probe of its own, for the next time
 		}
 		d.mu.Unlock()
-		return true
+		return d.onward(u, q, Decision{Verdict: "foreign", By: "site"}, now)
 	}
 	if q.Type != typeA || failed {
 		// Only an address answer is worth holding back for a probe. Other
 		// questions about a name not sorted yet go on as they are, and so
 		// do all of them while a failed probe waits to be tried again.
 		d.mu.Unlock()
-		return true
+		return d.onward(u, q, Decision{}, now)
 	}
 	p := d.probes[site]
 	start := p == nil
@@ -433,6 +447,14 @@ func (d *Desk) RouteOutbound(pkt []byte) (forward bool) {
 		go d.probe(site, q.Name)
 	}
 	return true // the question itself goes on through the tunnel meanwhile
+}
+
+// onward lets a question go on through the tunnel, unless an answer kept
+// answers it (cache.go); one answered so goes on all the same when its
+// answer is due for renewal.
+func (d *Desk) onward(u datagram, q question, dec Decision, now time.Time) bool {
+	served, forward := d.fromCache(u, q, dec, now)
+	return !served || forward
 }
 
 // sorted returns what m holds for key, if a probe sorted it and that still
@@ -476,6 +498,9 @@ func (d *Desk) RouteInbound(pkt []byte) (deliver bool) {
 	now := d.opt.Now()
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.renewedLocked(holdKey{u.Dst, u.Src, id}, q, u.Payload, now) {
+		return false // the application has its answer already, from the cache
+	}
 	rules := d.rules.Load() // under the lock: SetRules changes it there, with the table
 	verdict, rule := rules.Match(q.Name)
 	dec := Decision{Asked: "tunnel"}
@@ -509,6 +534,7 @@ func (d *Desk) RouteInbound(pkt []byte) (deliver bool) {
 	}
 	changes := d.table.learn(now, q.Name, verdict, rules.direct > 0, addrs)
 	d.noteLocked(now, q, dec, addrs, changes)
+	d.keepLocked(q, u.Payload, now)
 	if len(changes) == 0 && d.pending == 0 {
 		return true
 	}

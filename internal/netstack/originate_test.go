@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/sagernet/gvisor/pkg/tcpip"
+	"github.com/sagernet/gvisor/pkg/tcpip/checksum"
 	"github.com/sagernet/gvisor/pkg/tcpip/header"
 )
 
@@ -106,7 +107,7 @@ func TestOriginatorRejectsUnsupportedNetwork(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer o.Close()
-	if _, err := o.DialContext(context.Background(), "udp", "93.184.216.34:443"); err == nil {
+	if _, err := o.DialContext(context.Background(), "unix", "93.184.216.34:443"); err == nil {
 		t.Fatal("unsupported target network was accepted")
 	}
 }
@@ -164,5 +165,63 @@ func TestOriginatorDNSRejectsUnknownNetwork(t *testing.T) {
 	defer o.Close()
 	if _, err := o.dialDNS(context.Background(), "unix", "ignored"); err == nil {
 		t.Fatal("unsupported DNS network was accepted")
+	}
+}
+
+// A UDP "connection" through the stack: what is written leaves as one UDP
+// packet to the target, and a packet back to its port is read.
+func TestOriginatorUDPRoundTrip(t *testing.T) {
+	txCh := make(chan []byte, 32)
+	o, err := NewOriginator(1500, netip.MustParseAddr("10.0.0.2"), netip.Addr{},
+		func(b []byte) error { txCh <- append([]byte(nil), b...); return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer o.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go o.Run(ctx)
+	c, err := o.DialContext(ctx, "udp", "93.184.216.34:4500")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if _, err := c.Write([]byte("ping")); err != nil {
+		t.Fatal(err)
+	}
+	var out header.IPv4
+	deadline := time.After(3 * time.Second)
+	for out == nil {
+		select {
+		case pkt := <-txCh:
+			if len(pkt) >= 20 && pkt[0]>>4 == 4 && header.IPv4(pkt).Protocol() == uint8(header.UDPProtocolNumber) {
+				out = header.IPv4(pkt)
+			}
+		case <-deadline:
+			t.Fatal("no UDP packet left the stack")
+		}
+	}
+	udp := header.UDP(out.Payload())
+	if out.DestinationAddress() != tcpip.AddrFromSlice(net.ParseIP("93.184.216.34").To4()) || udp.DestinationPort() != 4500 || string(udp.Payload()) != "ping" {
+		t.Fatalf("sent %v:%d %q", out.DestinationAddress(), udp.DestinationPort(), udp.Payload())
+	}
+	// The answer, from the target to the port the datagram came from.
+	payload := []byte("pong")
+	reply := make([]byte, header.IPv4MinimumSize+header.UDPMinimumSize+len(payload))
+	ip := header.IPv4(reply)
+	ip.Encode(&header.IPv4Fields{TotalLength: uint16(len(reply)), TTL: 64, Protocol: uint8(header.UDPProtocolNumber),
+		SrcAddr: out.DestinationAddress(), DstAddr: out.SourceAddress()})
+	ip.SetChecksum(^ip.CalculateChecksum())
+	u := header.UDP(reply[header.IPv4MinimumSize:])
+	u.Encode(&header.UDPFields{SrcPort: 4500, DstPort: udp.SourcePort(), Length: uint16(header.UDPMinimumSize + len(payload))})
+	copy(u.Payload(), payload)
+	xsum := header.PseudoHeaderChecksum(header.UDPProtocolNumber, ip.SourceAddress(), ip.DestinationAddress(), uint16(len(u)))
+	u.SetChecksum(^u.CalculateChecksum(checksum.Checksum(payload, xsum)))
+	o.Inject(reply)
+	_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
+	buf := make([]byte, 64)
+	n, err := c.Read(buf)
+	if err != nil || string(buf[:n]) != "pong" {
+		t.Fatalf("read %q, %v", buf[:n], err)
 	}
 }

@@ -18,7 +18,7 @@ KillSignal=SIGTERM
 TimeoutStopSec=20s
 LimitNOFILE=1048576
 
-# Installs ~8800 China routes + the tunnel default; needs route + TUN management.
+# Installs ~8800 direct routes + the tunnel default; needs route + TUN management.
 AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
 DeviceAllow=/dev/net/tun rw

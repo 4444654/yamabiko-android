@@ -133,10 +133,12 @@ func (o *Originator) Close() {
 	o.stack.Close()
 }
 
-// DialContext opens a TCP connection to addr (host:port) through the tunnel.
-// Domains are resolved via the configured overseas resolver (through the tunnel).
+// DialContext opens a TCP connection, or a connected UDP socket, to addr
+// (host:port) through the tunnel. Domains are resolved via the configured
+// overseas resolver (through the tunnel).
 func (o *Originator) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
-	if network != "tcp" && network != "tcp4" {
+	udp := network == "udp" || network == "udp4"
+	if network != "tcp" && network != "tcp4" && !udp {
 		return nil, errors.New("netstack: unsupported target network " + network)
 	}
 	host, portStr, err := net.SplitHostPort(addr)
@@ -172,6 +174,13 @@ func (o *Originator) DialContext(ctx context.Context, network, addr string) (net
 		return nil, errors.New("netstack: IPv6 target not supported yet")
 	}
 	full := tcpip.FullAddress{NIC: nicID, Addr: tcpip.AddrFromSlice(ip4), Port: uint16(port)}
+	if udp {
+		c, err := gonet.DialUDP(o.stack, nil, &full, ipv4.ProtocolNumber)
+		if err != nil {
+			return nil, err
+		}
+		return c, nil
+	}
 	return gonet.DialContextTCP(ctx, o.stack, full, ipv4.ProtocolNumber)
 }
 

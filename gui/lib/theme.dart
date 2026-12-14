@@ -10,6 +10,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'l10n.dart';
+
 /// A line colour the panel can wear, named for a train service.
 class Line {
   final String name;
@@ -40,13 +42,21 @@ class Look {
 /// running panel at once.
 final ValueNotifier<Look> look = ValueNotifier<Look>(const Look(0, false));
 
-String _lookFile() {
+/// The directory the panel keeps its settings in, when not the usual one: a
+/// test points this at one of its own, so that it never writes over the user's.
+String? settingsDir;
+
+/// The file a setting of the panel's is kept in: under APPDATA on Windows,
+/// ~/.config elsewhere.
+String settingsFile(String name) {
   final env = Platform.environment;
+  final sep = Platform.pathSeparator;
   final base =
       env['APPDATA'] ?? (env['HOME'] != null ? '${env['HOME']}/.config' : '.');
-  final sep = Platform.pathSeparator;
-  return '$base${sep}yamabiko${sep}look';
+  return '${settingsDir ?? '$base${sep}yamabiko'}$sep$name';
 }
+
+String _lookFile() => settingsFile('look');
 
 /// parseLook reads what saveLook wrote: "line night", two small integers. Anything
 /// else is the default look.
@@ -108,6 +118,29 @@ extension BoardColors on BuildContext {
       isNight ? const Color(0xFFFF6B57) : const Color(0xFFE5381E);
 }
 
+/// The fonts text falls back to, by language. Latin first; then, for the
+/// characters Chinese and Japanese share, a font of the language shown, so
+/// that a line is not set half in one country's letterforms and half in the
+/// other's.
+List<String> fontFallback(Lang l) => switch (l) {
+      Lang.zh => const [
+          'Segoe UI',
+          'Microsoft YaHei UI',
+          'Microsoft YaHei',
+          'PingFang SC',
+          'Noto Sans SC',
+          'Noto Sans CJK SC',
+        ],
+      _ => const [
+          'Segoe UI',
+          'Yu Gothic UI',
+          'Meiryo',
+          'Hiragino Sans',
+          'Noto Sans JP',
+          'Noto Sans CJK JP',
+        ],
+    };
+
 ThemeData buildTheme(Look l) {
   final line = l.lineOf.color;
   final night = l.night;
@@ -139,15 +172,7 @@ ThemeData buildTheme(Look l) {
     colorScheme: scheme,
     useMaterial3: true,
     scaffoldBackgroundColor: surface,
-    // Latin first, then whatever the system has for kana.
-    fontFamilyFallback: const [
-      'Segoe UI',
-      'Yu Gothic UI',
-      'Meiryo',
-      'Hiragino Sans',
-      'Noto Sans JP',
-      'Noto Sans CJK JP',
-    ],
+    fontFamilyFallback: fontFallback(lang.value),
     dividerTheme:
         DividerThemeData(color: scheme.outlineVariant, thickness: 1, space: 1),
     cardTheme: CardThemeData(

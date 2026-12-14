@@ -29,7 +29,7 @@ var (
 // defaultProbeSubnet is the network in China a probe asks for. The probe tells
 // the resolver this network and not the user's own: the resolver learns only
 // that the question is about a client somewhere in China. 101.80.0.0/24 is a
-// Shanghai consumer network; of the sites measured, it is the one CDNs answer
+// consumer network there; of the networks tried, it is the one CDNs answer
 // most like a domestic resolver does.
 const defaultProbeSubnet = "101.80.0.0/24"
 
@@ -40,7 +40,15 @@ type namesConfig struct {
 	Domestic []netip.Addr
 	Probe    []netip.Addr
 	Subnet   netip.Prefix
+	// ServeStale keeps answers that come through the tunnel and gives them
+	// again, for this long past their TTL while they are renewed; 0 keeps none.
+	ServeStale time.Duration
 }
+
+// defaultServeStale: RFC 8767 suggests keeping stale answers a day or three
+// for when no resolver answers; given at once on every question, as here, an
+// hour bounds how long an address a name has left may be handed out.
+const defaultServeStale = time.Hour
 
 func ipv4List(d *conf.Doc, key string, def []string) ([]netip.Addr, error) {
 	raw := def
@@ -79,6 +87,14 @@ func parseNamesConfig(d *conf.Doc) (namesConfig, error) {
 		return c, fmt.Errorf("names.subnet must be an IPv4 network from /16 to /24, got %q", raw)
 	}
 	c.Subnet = c.Subnet.Masked()
+	c.ServeStale = defaultServeStale
+	if raw := strings.TrimSpace(d.Str("names.serve-stale", "")); raw != "" {
+		v, err := time.ParseDuration(raw)
+		if err != nil || v < 0 {
+			return c, fmt.Errorf("names.serve-stale must be a duration of 0 or more (0 keeps no answers), got %q", raw)
+		}
+		c.ServeStale = v
+	}
 	if c.Enabled && len(c.Domestic) == 0 {
 		return c, fmt.Errorf("names.domestic is empty: names to go direct have nobody to ask")
 	}
@@ -170,18 +186,19 @@ func newDesk(p deskParts) (*names.Desk, error) {
 	probe := &names.UDPResolver{Servers: port53(p.cfg.Probe), Stagger: 500 * time.Millisecond,
 		Dial: (&net.Dialer{}).DialContext}
 	return names.New(names.Options{
-		Rules:    p.rules,
-		Direct:   set,
-		Skip:     func(a netip.Addr) bool { return skip[a] },
-		Auto:     p.cfg.Auto,
-		Refuse6:  p.refuse6,
-		Domestic: domestic,
-		Tunnel:   probe,
-		Subnet:   p.cfg.Subnet,
-		Own:      func(port uint16) bool { return probe.Owns(port) || domestic.Owns(port) },
-		Routes:   p.hosts,
-		ToApp:    p.write,
-		Logf:     p.logf,
+		Rules:      p.rules,
+		Direct:     set,
+		Skip:       func(a netip.Addr) bool { return skip[a] },
+		Auto:       p.cfg.Auto,
+		Refuse6:    p.refuse6,
+		Domestic:   domestic,
+		Tunnel:     probe,
+		Subnet:     p.cfg.Subnet,
+		Own:        func(port uint16) bool { return probe.Owns(port) || domestic.Owns(port) },
+		Routes:     p.hosts,
+		ServeStale: p.cfg.ServeStale,
+		ToApp:      p.write,
+		Logf:       p.logf,
 	}), nil
 }
 

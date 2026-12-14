@@ -1,5 +1,5 @@
-github.com/AFK-in-RL/tsubasa v1.0.0-rc.1 h1:PjsY8rurb3QSdqQXOmBXFIWvw/XHASkxa+iZ3jtaUoY=
-github.com/AFK-in-RL/tsubasa v1.0.0-rc.1/go.mod h1:0T2gjYlCUWceNfXP3umKU531lAtIRIrpaNZrau3xXJ8=
+github.com/AFK-in-RL/tsubasa v1.0.0-rc.2 h1:mQqsJITYQm1mPnb/86CVCBlJB3F0bs1e5eH5GXSNxxg=
+github.com/AFK-in-RL/tsubasa v1.0.0-rc.2/go.mod h1:uKAaU4v9jz8VqNphCB5wOR/p+A7sQttCL15l8oIRUkg=
 github.com/google/btree v1.1.3 h1:CVpQJjYgC4VbzxeGVHfvZrv1ctoYCAI8vbl07Fcxlyg=
 github.com/google/btree v1.1.3/go.mod h1:qOPhT0dTNdNzV6Z/lhRX0YXUafgPLFUh+gZMl761Gm4=
 github.com/sagernet/gvisor v0.0.0-20250811.0-sing-box-mod.1 h1:AzCE2RhBjLJ4WIWc/GejpNh+z30d5H1hwaB0nD9eY3o=

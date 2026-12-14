@@ -9,6 +9,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'l10n.dart';
 import 'rail.dart';
 import 'theme.dart';
 
@@ -57,28 +58,28 @@ class NamesReport {
 /// The ways a verdict reads on the page: the word, and whether the name goes
 /// through the tunnel (true), outside it (false), or nowhere (null).
 (String, bool?) verdictWords(String verdict) => switch (verdict) {
-      'direct' => ('Direct', false),
-      'domestic' => ('Direct', false),
-      'proxy' => ('Tunnel', true),
-      'foreign' => ('Tunnel', true),
-      'block' => ('Blocked', null),
-      _ => ('As its address', null),
+      'direct' => (tr('Direct'), false),
+      'domestic' => (tr('Direct'), false),
+      'proxy' => (tr('Tunnel'), true),
+      'foreign' => (tr('Tunnel'), true),
+      'block' => (tr('Blocked'), null),
+      _ => (tr('As its address'), null),
     };
 
 /// Why a verdict was reached, in words.
 String reason(String verdict, String by) {
   if (by == 'probe') {
     return verdict == 'domestic'
-        ? 'served from China, by a probe'
-        : 'served from abroad, by a probe';
+        ? tr('served from China, by a probe')
+        : tr('served from abroad, by a probe');
   }
   if (by == 'site') {
     return verdict == 'domestic'
-        ? 'served from China, as the rest of its site'
-        : 'served from abroad, as the rest of its site';
+        ? tr('served from China, as the rest of its site')
+        : tr('served from abroad, as the rest of its site');
   }
-  if (by.isEmpty) return 'no rule names it';
-  return 'rule $by';
+  if (by.isEmpty) return tr('no rule names it');
+  return tr('rule {rule}', {'rule': by});
 }
 
 /// One rule about names, as the editor holds it.
@@ -205,7 +206,7 @@ class _NamesViewState extends State<NamesView> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _note = 'the rules could not be read: $e';
+          _note = tr('the rules could not be read: {error}', {'error': e});
           _noteOk = false;
         });
       }
@@ -219,8 +220,10 @@ class _NamesViewState extends State<NamesView> {
       final (verdict, by) = await widget.tryName(name);
       final (word, _) = verdictWords(verdict);
       setState(() => _tried = verdict.isEmpty
-          ? '$name: no rule names it, and it has not been probed yet. It is '
-              'sorted the first time it is asked.'
+          ? tr(
+              '{name}: no rule names it, and it has not been probed yet. It is '
+              'sorted the first time it is asked.',
+              {'name': name})
           : '$name: $word — ${reason(verdict, by)}');
     } catch (e) {
       setState(() => _tried = '$name: $e');
@@ -248,7 +251,7 @@ class _NamesViewState extends State<NamesView> {
       if (!mounted) return;
       setState(() {
         _note = note.contains('took effect at once')
-            ? 'Saved. The rules are in effect.'
+            ? tr('Saved. The rules are in effect.')
             : note;
         _noteOk = !note.contains('NOT');
       });
@@ -271,7 +274,7 @@ class _NamesViewState extends State<NamesView> {
     if (r != null && !r.enabled) {
       return Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('Names are not sorted',
+          Text(tr('Names are not sorted'),
               style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
@@ -280,8 +283,8 @@ class _NamesViewState extends State<NamesView> {
           SizedBox(
             width: 460,
             child: Text(
-                'Every name goes the way its address goes. The names desk is '
-                'off, or yamabiko runs as a local proxy, where there is none.',
+                tr('Every name goes the way its address goes. The names desk is '
+                    'off, or yamabiko runs as a local proxy, where there is none.'),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: context.inkSoft)),
           ),
@@ -289,7 +292,7 @@ class _NamesViewState extends State<NamesView> {
           if (_fields != null)
             OutlinedButton(
                 onPressed: _saving ? null : () => _save(enabled: true),
-                child: const Text('Turn it on (takes a restart)')),
+                child: Text(tr('Turn it on (takes a restart)'))),
         ]),
       );
     }
@@ -298,9 +301,11 @@ class _NamesViewState extends State<NamesView> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(28, 0, 28, 28),
       children: [
-        BarHeading('Names',
+        BarHeading(tr('Names'),
             trailing: Text(
-                _error != null ? 'no contact' : 'sorted at the DNS question',
+                _error != null
+                    ? tr('no contact')
+                    : tr('sorted at the DNS question'),
                 style: TextStyle(
                     fontSize: 12,
                     color:
@@ -309,39 +314,56 @@ class _NamesViewState extends State<NamesView> {
           FigureRow([
             (w) => Figure(
                 width: w,
-                label: 'Direct',
+                label: tr('Direct'),
                 value: '${r.stat('direct') + r.stat('domestic')}',
-                unit: 'questions',
-                note: '${r.stat('domestic')} sorted by a probe'),
+                unit: tr('questions'),
+                note: tr('{n} sorted by a probe', {'n': r.stat('domestic')})),
             (w) => Figure(
                 width: w,
-                label: 'Tunnel',
+                label: tr('Tunnel'),
                 value: '${r.stat('proxy') + r.stat('foreign')}',
-                unit: 'questions',
-                note: '${r.stat('foreign')} sorted by a probe'),
+                unit: tr('questions'),
+                note: tr('{n} sorted by a probe', {'n': r.stat('foreign')})),
             (w) => Figure(
                 width: w,
-                label: 'Blocked',
+                label: tr('Blocked'),
                 value: '${r.stat('blocked')}',
                 unit: '',
-                note: '${r.stat('refused6')} IPv6 questions answered empty'),
+                note: tr('{n} IPv6 questions answered empty',
+                    {'n': r.stat('refused6')})),
             (w) => Figure(
                 width: w,
-                label: 'Probes',
+                label: tr('Probes'),
                 value: '${r.stat('probes')}',
                 unit: '',
-                note: '${r.stat('by_site')} names went as their site'
-                    '${r.stat('rechecked') > 0 ? ' · ${r.stat('rechecked')} answers checked, ${r.stat('corrected')} put right' : ''}'),
+                note: r.stat('rechecked') > 0
+                    ? tr(
+                        '{n} names went as their site · {checked} answers '
+                        'checked, {corrected} put right',
+                        {
+                            'n': r.stat('by_site'),
+                            'checked': r.stat('rechecked'),
+                            'corrected': r.stat('corrected')
+                          })
+                    : tr('{n} names went as their site',
+                        {'n': r.stat('by_site')})),
             (w) => Figure(
                 width: w,
-                label: 'Routes made',
+                label: tr('Routes made'),
                 value: '${r.stat('routes_direct') + r.stat('routes_tunnel')}',
                 unit: '',
-                note:
-                    '${r.stat('routes_direct')} out, ${r.stat('routes_tunnel')} in'
-                    '${r.stat('route_errors') > 0 ? ', ${r.stat('route_errors')} failed' : ''}'),
+                note: r.stat('route_errors') > 0
+                    ? tr('{out} out, {in} in, {failed} failed', {
+                        'out': r.stat('routes_direct'),
+                        'in': r.stat('routes_tunnel'),
+                        'failed': r.stat('route_errors')
+                      })
+                    : tr('{out} out, {in} in', {
+                        'out': r.stat('routes_direct'),
+                        'in': r.stat('routes_tunnel')
+                      })),
           ]),
-        const BarHeading('Which way would a name go?'),
+        BarHeading(tr('Which way would a name go?')),
         Row(children: [
           Expanded(
             child: TextField(
@@ -353,7 +375,7 @@ class _NamesViewState extends State<NamesView> {
             ),
           ),
           const SizedBox(width: 10),
-          FilledButton(onPressed: _ask, child: const Text('Ask')),
+          FilledButton(onPressed: _ask, child: Text(tr('Ask'))),
         ]),
         if (_tried != null)
           Padding(
@@ -362,9 +384,9 @@ class _NamesViewState extends State<NamesView> {
                 key: const ValueKey('tried'),
                 style: TextStyle(fontSize: 13, color: context.ink)),
           ),
-        BarHeading('Rules',
+        BarHeading(tr('Rules'),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text('Sort names no rule names',
+              Text(tr('Sort names no rule names'),
                   style: TextStyle(fontSize: 12, color: context.inkSoft)),
               Switch(
                 key: const ValueKey('names-auto'),
@@ -375,15 +397,15 @@ class _NamesViewState extends State<NamesView> {
               ),
             ])),
         Text(
-            'The most specific rule wins, in whatever order they stand: a '
-            'name, then the longest suffix, then a keyword. A list is a file '
-            'of names beside yamabiko.toml.',
+            tr('The most specific rule wins, in whatever order they stand: a '
+                'name, then the longest suffix, then a keyword. A list is a file '
+                'of names beside yamabiko.toml.'),
             style: TextStyle(fontSize: 12, color: context.inkSoft)),
         Row(children: [
           Expanded(
             child: Text(
-                'Keep what probes found across restarts, encrypted for this '
-                'user alone. Turned off, what was kept is deleted.',
+                tr('Keep what probes found across restarts, encrypted for this '
+                    'user alone. Turned off, what was kept is deleted.'),
                 style: TextStyle(fontSize: 12, color: context.inkSoft)),
           ),
           Switch(
@@ -406,7 +428,7 @@ class _NamesViewState extends State<NamesView> {
                         _dirty = true;
                       }),
               icon: const Icon(Icons.add, size: 18),
-              label: const Text('Add a rule')),
+              label: Text(tr('Add a rule'))),
           const Spacer(),
           if (_note != null)
             Flexible(
@@ -421,13 +443,14 @@ class _NamesViewState extends State<NamesView> {
           FilledButton(
               key: const ValueKey('save-rules'),
               onPressed: _dirty && !_saving ? () => _save() : null,
-              child: const Text('Save rules')),
+              child: Text(tr('Save rules'))),
         ]),
-        BarHeading('Lately',
-            trailing: Text('${r?.recent.length ?? 0} names',
+        BarHeading(tr('Lately'),
+            trailing: Text(tr('{n} names', {'n': r?.recent.length ?? 0}),
                 style: TextStyle(fontSize: 12, color: context.inkSoft))),
         if (r == null || r.recent.isEmpty)
-          Text('No name asked yet.', style: TextStyle(color: context.inkFaint))
+          Text(tr('No name asked yet.'),
+              style: TextStyle(color: context.inkFaint))
         else
           Container(
             decoration: BoxDecoration(
@@ -497,7 +520,7 @@ class _NamesViewState extends State<NamesView> {
           ),
         ),
         IconButton(
-          tooltip: 'Remove',
+          tooltip: tr('Remove'),
           icon: const Icon(Icons.close, size: 18),
           onPressed: () => setState(() {
             _rules.removeAt(i);
@@ -547,7 +570,9 @@ class _NamesViewState extends State<NamesView> {
                   reason(d.verdict, d.by),
                   if (d.note.isNotEmpty) d.note,
                   if (d.routed.isNotEmpty)
-                    'a route ${d.routed == 'tunnel' ? 'into' : 'out of'} the tunnel',
+                    d.routed == 'tunnel'
+                        ? tr('a route into the tunnel')
+                        : tr('a route out of the tunnel'),
                   if (d.addrs.isNotEmpty) d.addrs.join(' '),
                 ].join(' · '),
                 style: TextStyle(fontSize: 11, color: context.inkSoft)),

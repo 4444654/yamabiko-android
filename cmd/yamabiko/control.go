@@ -15,6 +15,8 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +31,7 @@ import (
 	"github.com/AFK-in-RL/yamabiko/internal/names"
 	"github.com/AFK-in-RL/yamabiko/internal/netstack"
 	"github.com/AFK-in-RL/yamabiko/internal/procmatch"
+	"github.com/AFK-in-RL/yamabiko/internal/qr"
 	"github.com/AFK-in-RL/yamabiko/internal/subscribe"
 )
 
@@ -154,6 +157,11 @@ func runControl(addr string, cli relay.Transport, exits []string, cfgPath string
 		if desk != nil {
 			m["names"] = desk.Snapshot()
 		}
+		if f, ok := cli.(interface{ Finishing() []map[string]any }); ok {
+			if old := f.Finishing(); len(old) > 0 {
+				m["finishing"] = old // exits or nodes moved from, their connections finishing there
+			}
+		}
 		return m
 	}
 	// reloadNames gives the desk the rules about names in a config just
@@ -198,6 +206,32 @@ func runControl(addr string, cli relay.Transport, exits []string, cfgPath string
 			return
 		}
 		name := r.URL.Query().Get("exit")
+		// A run that can move does so without a restart: the new exit or node
+		// is reached beside the one in use, and taken only once it answers.
+		if mv, ok := cli.(mover); ok {
+			// A move waits up to liveStartTimeout for the new session: the
+			// answer may come later than the server's usual write timeout.
+			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(liveStartTimeout + 10*time.Second))
+			res, err := mv.Move(name)
+			if err == nil {
+				if res.Node && !res.Already && cfgPath != "" {
+					configMu.Lock()
+					_, _, perr := startOnNode(cfgPath, name) // the next run starts there too
+					configMu.Unlock()
+					if perr != nil {
+						log.Printf("yamabiko: moved to %q, but the config still names the old node: %v", name, perr)
+					}
+				}
+				m := status()
+				m["moved"] = res
+				writeJSON(w, m)
+				return
+			}
+			if !errors.Is(err, errUnknownTarget) {
+				http.Error(w, err.Error(), http.StatusBadGateway)
+				return
+			}
+		}
 		idx := -1
 		for i, n := range exits {
 			if n == name {
@@ -504,7 +538,7 @@ func runControl(addr string, cli relay.Transport, exits []string, cfgPath string
 					if password == "" || ctx.Err() != nil { // a key not yet derived costs a fraction of a second: not past the deadline
 						continue
 					}
-					pcfg := relay.Config{PSK: pskFor(password), MaxWire: 1452, Obfs: n.Obfs, ObfsPrefix: n.ObfsPrefix}
+					pcfg := relay.Config{PSK: pskFor(password), MaxWire: 1452, Obfs: n.Obfs, ObfsPrefix: n.ObfsPrefix, Control: probeControl}
 					var tlsConf *tls.Config
 					if n.Transport == yamabikoTransportTCP && n.SNI != "" {
 						tlsConf = streamconn.ClientTLSConfig(n.SNI, insecureTLS)
@@ -562,6 +596,85 @@ func runControl(addr string, cli relay.Transport, exits []string, cfgPath string
 		writeJSON(w, map[string]string{"name": name, "verdict": verdict, "by": by})
 	})
 	var quitOnce sync.Once
+	// The devices that may use the SOCKS/HTTP proxy from the local network:
+	// GET lists the keys with the links a device imports them by, POST
+	// ?name=N makes one, DELETE ?name=N revokes one. A SOCKS-mode run takes
+	// the change within seconds; the config file is kept as it is but for
+	// the key's line.
+	mux.HandleFunc("/socks/keys", func(w http.ResponseWriter, r *http.Request) {
+		if cfgPath == "" {
+			http.Error(w, "no config file", http.StatusNotFound)
+			return
+		}
+		configMu.Lock()
+		defer configMu.Unlock()
+		name := r.URL.Query().Get("name")
+		switch r.Method {
+		case http.MethodGet:
+		case http.MethodPost:
+			if _, err := addSocksKey(cfgPath, name); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+		case http.MethodDelete:
+			if err := removeSocksKey(cfgPath, name); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+		default:
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		d, err := conf.ParseFile(cfgPath)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		keys := socksKeys(d)
+		names := make([]string, 0, len(keys))
+		for n := range keys {
+			names = append(names, n)
+		}
+		slices.Sort(names)
+		list := make([]map[string]any, 0, len(names))
+		for _, n := range names {
+			list = append(list, map[string]any{"name": n, "links": socksLinks(d, n, keys[n])})
+		}
+		writeJSON(w, map[string]any{
+			"listen": d.Str("socks-listen", ""),
+			"keys":   list,
+		})
+	})
+	// GET /socks/qr?name=N&i=K: the K-th link of the key N as a QR code (PNG).
+	mux.HandleFunc("/socks/qr", func(w http.ResponseWriter, r *http.Request) {
+		if !requireGET(w, r) {
+			return
+		}
+		d, err := conf.ParseFile(cfgPath)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		name := r.URL.Query().Get("name")
+		key, ok := socksKeys(d)[name]
+		i, _ := strconv.Atoi(r.URL.Query().Get("i"))
+		links := socksLinks(d, name, key)
+		if !ok || i < 0 || i >= len(links) {
+			http.Error(w, "no such key or link", http.StatusNotFound)
+			return
+		}
+		c, err := qr.Encode([]byte(links[i]))
+		if err == nil {
+			var b []byte
+			if b, err = c.PNG(8, 4); err == nil {
+				w.Header().Set("Content-Type", "image/png")
+				w.Header().Set("Cache-Control", "no-store")
+				_, _ = w.Write(b)
+				return
+			}
+		}
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	})
 	mux.HandleFunc("/quit", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", http.MethodPost)

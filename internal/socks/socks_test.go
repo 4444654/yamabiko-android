@@ -8,6 +8,7 @@ import (
 	"context"
 	"io"
 	"net"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -120,7 +121,7 @@ func TestSocks5RejectsUnsupportedAuthMethod(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	if _, err := c.Write([]byte{0x05, 0x01, 0x02}); err != nil { // username/password only
+	if _, err := c.Write([]byte{0x05, 0x01, 0x01}); err != nil { // GSSAPI only
 		t.Fatal(err)
 	}
 	rep := make([]byte, 2)
@@ -234,15 +235,16 @@ type testAddr string
 func (a testAddr) Network() string { return "test" }
 func (a testAddr) String() string  { return string(a) }
 
-func TestLoopbackPeerCheckRejectsUnknownAddressTypes(t *testing.T) {
-	if isLoopbackPeer(testAddr("127.0.0.1:1")) {
-		t.Fatal("non-TCP remote address must not bypass loopback enforcement")
+func TestPeerAddressesThatAreNotTCPAreTurnedAway(t *testing.T) {
+	s := &Server{localNets: func() []netip.Prefix { return nil }}
+	if ok, _ := s.admitted(peerIP(testAddr("127.0.0.1:1"))); ok {
+		t.Fatal("a non-TCP remote address was admitted")
 	}
-	if !isLoopbackPeer(&net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 1}) {
-		t.Fatal("IPv4 loopback was rejected")
+	if ok, _ := s.admitted(peerIP(&net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 1})); !ok {
+		t.Fatal("IPv4 loopback was turned away")
 	}
-	if isLoopbackPeer(&net.TCPAddr{IP: net.ParseIP("192.0.2.1"), Port: 1}) {
-		t.Fatal("remote address was accepted")
+	if ok, _ := s.admitted(peerIP(&net.TCPAddr{IP: net.ParseIP("192.0.2.1"), Port: 1})); ok {
+		t.Fatal("a remote address was admitted")
 	}
 }
 

@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+PackageIdentifier: AFK-in-RL.Yamabiko
+PackageVersion: {{VERSION}}
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+- RelativeFilePath: yamabiko-{{VERSION}}-windows-amd64/yamabiko.exe
+  PortableCommandAlias: yamabiko
+- RelativeFilePath: yamabiko-{{VERSION}}-windows-amd64/yamabiko_gui.exe
+  PortableCommandAlias: yamabiko-panel
+Commands:
+- yamabiko
+- yamabiko-panel
+ReleaseDate: {{DATE}}
+Installers:
+- Architecture: x64
+  InstallerUrl: {{URL:yamabiko-windows-amd64}}
+  InstallerSha256: {{SHA256:yamabiko-windows-amd64}}
+ManifestType: installer
+ManifestVersion: 1.10.0

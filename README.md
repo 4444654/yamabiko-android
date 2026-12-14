@@ -14,12 +14,13 @@ traffic, or only the applications you choose, through a
 [tsubasa](https://github.com/AFK-in-RL/tsubasa) tunnel to a server you run,
 and decides for each connection whether it goes through the tunnel or straight
 out: by address, by application, and by name. It runs on Windows and Linux,
-as one program with one config file, and comes with a desktop panel.
+and with less on FreeBSD (see *Limits*), as one program with one config
+file, and comes with a desktop panel.
 
 tsubasa is what keeps the tunnel usable on a bad path: it rebuilds lost
 packets instead of waiting for them, spreads a session over several routes,
-and keeps packets out of sizes the path drops. On a real path to Japan, eight
-routes with error correction instead of one route without took an echo test
+and keeps packets out of sizes the path drops. On a real international path,
+eight routes with error correction instead of one route without took an echo test
 from 21 % lost to 0.033 %.
 
 ![The panel: every exit's service mark, the exit in use as a station sign, the session's paths as tracks](gui/docs/service.png)
@@ -33,7 +34,7 @@ as root:
 
 ```sh
 TSUBASA_PASSWORD='a long random secret' \
-  tsubasa-tun -mode server -tun-addr 10.9.0.1/24 -gateway -fec -obfs
+  tsubasa-tun -mode server -tun-addr 10.9.0.1/24 -gateway -fec -obfs -streams
 ```
 
 Add `-multi` to serve more than one client; each then needs a `tun-addr` of
@@ -60,11 +61,11 @@ administrator rights, which creating the network adapter needs:
 - **Windows:** put `wintun.dll` from <https://www.wintun.net> next to
   `yamabiko.exe`, then, in a terminal opened as Administrator:
   `yamabiko.exe -config yamabiko.toml`
-- **Linux:** `sudo yamabiko -config yamabiko.toml`
+- **Linux, FreeBSD:** `sudo yamabiko -config yamabiko.toml`
 
-All traffic now goes through the tunnel, except addresses in China, which stay
+All traffic now goes through the tunnel, except domestic addresses, which stay
 on your ordinary connection (`route.china-direct`), and names found to be
-served from China (see *How names are sorted*). Without administrator rights,
+served domestically (see *How names are sorted*). Without administrator rights,
 set `socks-listen = "127.0.0.1:1080"` instead of `tun-addr` and point
 applications at that proxy.
 
@@ -78,28 +79,43 @@ from `gui/`; see [gui/README.md](gui/README.md).
 - **Two ways to run.** A network adapter that carries all IP traffic, which
   needs root or Administrator; or a local SOCKS5 and HTTP-CONNECT proxy, which
   needs no privileges, whose connections a userspace TCP/IP stack carries
-  through the tunnel.
+  through the tunnel. The SOCKS5 side carries UDP too (UDP ASSOCIATE), for
+  games, voice and QUIC in applications that can send UDP through a proxy.
 - **Several servers.** List them in `exits` and switch without losing the
   adapter, the routes or DNS: the old tunnel carries traffic until the new one
   is up. When the server in use goes silent for five seconds while there is
   traffic to send, yamabiko moves to the next by itself. `nodes` takes
   `tsubasa://` links instead, each with its own server, password and
-  transport; moving between those is a restart.
+  transport. With the adapter, a move to another exit or node needs no
+  restart: yamabiko reaches the new one beside the one in use and moves
+  only once it answers (it gives up after 20 seconds and stays). New
+  connections go to the new one; those under way finish on the old one,
+  which is let go once they are done and it has carried nothing for a
+  minute, or after ten minutes.
 - **Subscriptions.** A URL that serves a list of `tsubasa://` links fills
   `nodes`. Fetching it again replaces what it gave last time and keeps the
   nodes you added by hand.
-- **Routing by address.** `route.china-direct` keeps a bundled list of
-  China's address ranges off the tunnel; `route.direct` adds ranges of your
-  own; `route.rules` takes rules such as `cidr,8.8.8.0/24,direct`.
+- **Routing by address.** Domestic addresses have no need of the detour:
+  `route.china-direct` keeps a bundled list of mainland China's address
+  ranges off the tunnel, `route.direct` does the same for ranges of your
+  own, and `route.rules` takes rules such as `cidr,8.8.8.0/24,direct`.
 - **Routing by application.** With `[apps]` turned on, each application goes
-  into one of three groups: `direct` (not tunnelled), `smart` (tunnelled, with
-  its DNS asked of a resolver abroad, so that names which resolve differently
-  by region resolve as they do there), or `proxy` (tunnelled; the default).
+  into one of three groups: `direct` (not tunnelled), `smart` (tunnelled, and
+  its DNS goes to a resolver reached through the tunnel, `apps.smart-dns`, so
+  that names which resolve differently by region resolve as they do at the
+  server), or `proxy` (tunnelled; the default).
 - **Routing by name**, decided at the DNS question; see the next section.
 - **A choice of what carries the tunnel.** `transport = udp | tcp | auto |
-  faketcp | faketcp-auto`: `tcp` is a TLS stream for networks that block UDP;
-  `faketcp` (Linux) gives the packets TCP headers for networks that pass TCP
-  without looking inside. `paths = 4` uses four routes to the server at once.
+  faketcp | faketcp-auto`: `tcp` is a TLS stream for networks that carry no
+  UDP; `faketcp` (Linux) gives the packets TCP headers, for networks that
+  treat UDP worse than TCP. `paths = 4` uses four routes to the server at
+  once.
+- **TCP as streams.** Where the server runs with `-streams`, a TCP connection
+  ends in yamabiko and the server opens it again, so that one layer
+  retransmits instead of two; in a controlled test at 7.5 % loss each way
+  that took a download from about 10 to about 32 Mbit/s (tsubasa's *How it
+  works* has the measurements). `streams.tcp = false` keeps TCP in packets.
+  UDP stays in packets, where error correction protects it.
 - **A local control address.** `control` serves `/status`, `/switch`,
   `/config`, `/connections`, `/nodes`, `/subscription`, `/logs` and `/quit`
   over HTTP, to programs on this machine only: a request from another address,
@@ -126,15 +142,18 @@ through the tunnel.
 
   The most specific rule wins, whatever order the rules are written in.
 - **Then a probe.** For a name no rule covers, yamabiko asks a resolver,
-  through the tunnel, what a client in China would be told. If that address
-  is in China, the name is served from there: for the next six hours its
-  questions go to domestic resolvers outside the tunnel, and its traffic stays
-  outside too. Every other name stays in the tunnel and is resolved there.
-- **A whole site at once.** A probe sorts the name's site too (bilibili.com
-  for www.bilibili.com), so the site's other names go the same way without
+  through the tunnel, what a client on a domestic network would be told
+  (`names.subnet` is the network the question names). If that address is one
+  that goes direct, the name is served domestically: for the next six hours
+  its questions go to domestic resolvers outside the tunnel, and its traffic
+  stays outside too. Every other name stays in the tunnel and is resolved
+  there.
+- **A whole site at once.** A probe sorts the name's site too (example.com
+  for www.example.com), so the site's other names go the same way without
   each waiting for a probe. One of them whose domestic answer has no address
-  in China is probed on its own before the answer goes out; one sorted
-  foreign by its site is probed in the background, for next time.
+  that goes direct is probed on its own before the answer goes out; one
+  sorted for the tunnel by its site is probed in the background, for next
+  time.
 - **No made-up answers.** Every address an application is told is one a
   resolver gave. Where an answer's address would otherwise go the other way
   from its name, yamabiko adds a route for that one address before the
@@ -148,12 +167,13 @@ through the tunnel.
 panel's Names page shows which way each name went and why, and saves rules
 into effect without a restart.
 
-**How often the probe is right.** Of 163 names (Chinese sites, foreign ones,
-and foreign ones with servers in China), it agreed with a domestic resolver
-asked from China on 160. The other three, `baidu.com`, `ctrip.com` and
-`huawei.com`, answer a probe as if from abroad and so stay in the tunnel, as
-everything did before; a rule puts them right. No foreign name was sorted as
-domestic, and names sorted foreign are never asked of the domestic resolvers.
+**How often the probe is right.** Tried with the built-in list on 163 names
+(domestic sites, sites elsewhere, and sites elsewhere that also have servers
+inside), it agreed with a domestic resolver asked directly on 160. The other
+three, `baidu.com`, `ctrip.com` and `huawei.com`, answer a probe as they
+would a client elsewhere and so stay in the tunnel, as everything did before;
+a rule puts them right. No name from elsewhere was sorted as domestic, and
+names sorted for the tunnel are never asked of the domestic resolvers.
 
 ## Limits
 
@@ -196,10 +216,38 @@ domestic, and names sorted foreign are never asked of the domestic resolvers.
   unit-tested and has not been validated against real applications with
   administrator rights. If it cannot start, those flows go through the tunnel
   instead of failing.
+- **The proxy can serve the devices at home.** With `socks-listen` on an
+  address they reach, it serves the private networks the machine is on and
+  nothing beyond them, so a headless box can be the household's proxy.
+  `yamabiko -new-key phone` makes a key for a device (256 random bits, given
+  as the proxy password) and prints links its proxy app can import; the
+  panel's Devices page does the same and shows each link as a QR code to
+  scan. A key made or revoked takes effect within seconds, without a
+  restart. Once there are keys, every device but the machine itself must
+  give one, except those listed in `socks.no-key`. SOCKS5 and HTTP proxies
+  send the password unencrypted, so on a network others share a key keeps
+  them from using the proxy, not from reading the key.
+- **The gateway of a home network** (Linux). With `gateway.enabled`, a device
+  that takes the machine as its gateway -- a TV or a console that cannot be
+  given a proxy -- is carried as the machine's own traffic is, into the
+  tunnel or out directly, and its DNS, sent to whatever server, is sorted
+  name by name as the machine's own is (see *How names are sorted*).
 - **SOCKS mode resolves names through the tunnel**, by way of
   `apps.smart-dns` (default `1.1.1.1`). On a network where the server cannot
   reach that resolver, names fail while connections to addresses still work;
   point it at one that can be reached.
+- **FreeBSD has the adapter and the proxy, not the rest.** Tested in a
+  FreeBSD 14.5 virtual machine: the adapter with its split routes, their
+  removal at stop and by the run after a kill, the routes for single
+  addresses that names are sorted with, and DNS. Routing by application is
+  not there (a config that asks for it is refused at start), nor the gateway
+  of a home network, nor the panel. The proxy and the sorting of names run
+  the code they run on Linux and were not tried end to end there. DNS is set
+  through `resolvconf` where it keeps `/etc/resolv.conf`; a file kept by
+  hand, as on a host with a static address, is left alone, and names are
+  then sorted only for questions asked of a resolver the tunnel carries. A
+  yamabiko that is killed leaves its resolvers in `resolv.conf` until it
+  runs again or `resolvconf -d yamabiko0` is given.
 - **Not on iOS or Android.**
 
 ## Build
@@ -217,8 +265,8 @@ them.
 
 `cmd/` also holds three tools that are not part of an installation: `approbe`
 and `procdump` show how per-application routing sees the processes on a
-machine (read-only, no privileges), and `genchnroute` regenerates the list of
-China's address ranges.
+machine (read-only, no privileges), and `genchnroute` regenerates the
+built-in list of address ranges.
 
 ## Relation to tsubasa
 

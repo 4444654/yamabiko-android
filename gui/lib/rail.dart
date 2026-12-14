@@ -8,6 +8,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'l10n.dart';
 import 'theme.dart';
 
 /// How something is running. The marks are the ones a railway's notice board
@@ -145,6 +146,10 @@ class StationSign extends StatelessWidget {
 
   /// The session has moved to its post-quantum keys.
   final bool secured;
+
+  /// Exits moved from whose connections are still finishing there, with how
+  /// many each still carries.
+  final Map<String, int> finishing;
   const StationSign(
       {super.key,
       required this.exits,
@@ -152,7 +157,8 @@ class StationSign extends StatelessWidget {
       this.pending,
       this.onSwitch,
       this.address,
-      this.secured = false});
+      this.secured = false,
+      this.finishing = const {}});
 
   @override
   Widget build(BuildContext context) {
@@ -192,26 +198,88 @@ class StationSign extends StatelessWidget {
             _Numbering(code: 'YB', number: at < 0 ? 0 : at + 1),
             Expanded(
               child: Column(children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(name,
-                      key: const ValueKey('station-name'),
-                      maxLines: 1,
-                      style: TextStyle(
-                          fontSize: 38,
-                          height: 1.1,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.5,
-                          color: context.ink)),
+                // A new station turns over like a departure board: the old
+                // name goes up and out, the new one comes up from below.
+                ClipRect(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 420),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, anim) {
+                      final incoming = child.key == ValueKey('station:$name');
+                      final slide = Tween<Offset>(
+                              begin: incoming
+                                  ? const Offset(0, 0.6)
+                                  : const Offset(0, -0.6),
+                              end: Offset.zero)
+                          .animate(anim);
+                      return FadeTransition(
+                          opacity: anim,
+                          child:
+                              SlideTransition(position: slide, child: child));
+                    },
+                    child: FittedBox(
+                      key: ValueKey('station:$name'),
+                      fit: BoxFit.scaleDown,
+                      child: Text(name,
+                          key: const ValueKey('station-name'),
+                          maxLines: 1,
+                          style: TextStyle(
+                              fontSize: 38,
+                              height: 1.1,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.5,
+                              color: context.ink)),
+                    ),
+                  ),
                 ),
-                if (address.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(address,
-                      style: TextStyle(
-                          fontSize: 13,
-                          letterSpacing: 0.6,
-                          color: context.inkSoft)),
-                ],
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 250),
+                  curve: Curves.easeOut,
+                  child: pending != null
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                              tr('Changing to {name} …',
+                                  {'name': exitParts(pending!).$1}),
+                              key: const ValueKey('changing'),
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  letterSpacing: 0.6,
+                                  fontWeight: FontWeight.w600,
+                                  color: line)),
+                        )
+                      : address.isNotEmpty
+                          ? Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(address,
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      letterSpacing: 0.6,
+                                      color: context.inkSoft)),
+                            )
+                          : const SizedBox(width: double.infinity),
+                ),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 300),
+                  curve: Curves.easeOut,
+                  child: finishing.isEmpty
+                      ? const SizedBox(width: double.infinity)
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              alignment: WrapAlignment.center,
+                              children: [
+                                for (final f in finishing.entries)
+                                  _FinishingChip(
+                                      key: ValueKey('finishing:${f.key}'),
+                                      exit: exitParts(f.key).$1,
+                                      connections: f.value),
+                              ]),
+                        ),
+                ),
               ]),
             ),
             // As wide as the numbering on the left, so the name stays centred.
@@ -220,8 +288,8 @@ class StationSign extends StatelessWidget {
               height: 54,
               child: secured
                   ? Tooltip(
-                      message:
-                          'This session is under its post-quantum keys (ML-KEM-768)',
+                      message: tr(
+                          'This session is under its post-quantum keys (ML-KEM-768)'),
                       child: Icon(Icons.verified_user_outlined,
                           key: const ValueKey('secured'),
                           size: 26,
@@ -231,12 +299,17 @@ class StationSign extends StatelessWidget {
             ),
           ]),
         ),
-        // The line's band, with the square that marks "you are here".
+        // The line's band, with the square that marks "you are here"; while
+        // a move is under way, a train runs along it toward the next station.
         SizedBox(
           height: 26,
           width: double.infinity,
           child: Stack(alignment: Alignment.center, children: [
             Positioned.fill(child: ColoredBox(color: line)),
+            if (pending != null)
+              Positioned.fill(
+                  child: _RunningTrain(
+                      toTheRight: !(prev != null && prev == pending))),
             Container(
                 width: 26,
                 height: 26,
@@ -269,6 +342,77 @@ class StationSign extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// A light that runs along the line's band, again and again, while a move is
+/// under way.
+class _RunningTrain extends StatefulWidget {
+  final bool toTheRight;
+  const _RunningTrain({required this.toTheRight});
+
+  @override
+  State<_RunningTrain> createState() => _RunningTrainState();
+}
+
+class _RunningTrainState extends State<_RunningTrain>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1100))
+    ..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _c,
+        builder: (context, _) {
+          final t = Curves.easeInOut.transform(_c.value);
+          final x = widget.toTheRight ? t : 1 - t;
+          return Align(
+            alignment: Alignment(x * 2 - 1, 0),
+            child: Container(
+              width: 56,
+              height: 10,
+              decoration: BoxDecoration(
+                color: context.board.withValues(alpha: 0.85),
+                borderRadius: BorderRadius.circular(5),
+              ),
+            ),
+          );
+        },
+      );
+}
+
+/// A station moved from, with its connections still finishing there.
+class _FinishingChip extends StatelessWidget {
+  final String exit;
+  final int connections;
+  const _FinishingChip(
+      {super.key, required this.exit, required this.connections});
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: tr(
+            'Connections begun on {name} finish there; new ones go here.',
+            {'name': exit}),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            border: Border.all(color: context.rule),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+              connections == 1
+                  ? tr('{name} · 1 connection finishing', {'name': exit})
+                  : tr('{name} · {n} connections finishing',
+                      {'name': exit, 'n': connections}),
+              style: TextStyle(fontSize: 11.5, color: context.inkSoft)),
+        ),
+      );
 }
 
 /// The square a station's number goes in: the line's letters over the number.
@@ -515,8 +659,10 @@ class Track {
       : (loss == null ? Service.unknown : Service.normal);
 
   String get state => dead
-      ? 'Out of service'
-      : (active ? 'In service' : (loss == null ? 'Being measured' : 'Standby'));
+      ? tr('Out of service')
+      : (active
+          ? tr('In service')
+          : (loss == null ? tr('Being measured') : tr('Standby')));
 }
 
 /// TrackBoard lists a session's paths the way a station lists its tracks: which
@@ -574,7 +720,9 @@ class TrackBoard extends StatelessWidget {
                   child: Text(
                       tracks[i].loss == null
                           ? '—'
-                          : '${(tracks[i].loss! * 100).toStringAsFixed(1)} % lost',
+                          : tr('{pct} % lost', {
+                              'pct': (tracks[i].loss! * 100).toStringAsFixed(1)
+                            }),
                       textAlign: TextAlign.right,
                       style: cell(color: context.inkSoft))),
               SizedBox(
@@ -740,7 +888,7 @@ class CorePill extends StatelessWidget {
               height: 8,
               decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
         const SizedBox(width: 7),
-        Text(busy ?? (online ? 'In service' : 'No contact'),
+        Text(busy ?? (online ? tr('In service') : tr('No contact')),
             style: TextStyle(
                 fontSize: 12, fontWeight: FontWeight.w600, color: context.ink)),
         if (menu) Icon(Icons.arrow_drop_down, size: 18, color: context.inkSoft),
@@ -749,26 +897,26 @@ class CorePill extends StatelessWidget {
     if (!menu) return pill;
     return PopupMenuButton<String>(
       key: const ValueKey('core-menu'),
-      tooltip: 'Service',
+      tooltip: tr('Service'),
       position: PopupMenuPosition.under,
       onSelected: (v) => v == 'stop' ? onStop?.call() : onRestart?.call(),
       itemBuilder: (c) => [
         if (onRestart != null)
-          const PopupMenuItem(
+          PopupMenuItem(
               value: 'restart',
               child: ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.restart_alt),
-                  title: Text('Restart service'))),
+                  leading: const Icon(Icons.restart_alt),
+                  title: Text(tr('Restart service')))),
         if (onStop != null)
-          const PopupMenuItem(
+          PopupMenuItem(
               value: 'stop',
               child: ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.stop_circle_outlined),
-                  title: Text('Stop service'))),
+                  leading: const Icon(Icons.stop_circle_outlined),
+                  title: Text(tr('Stop service')))),
       ],
       child: pill,
     );
@@ -797,16 +945,17 @@ class RestartNotice extends StatelessWidget {
           Expanded(
               child: Text(
                   onRestart != null
-                      ? 'Saved. yamabiko takes its settings when it starts.'
-                      : 'Saved. Restart yamabiko for the settings to take effect.',
+                      ? tr('Saved. yamabiko takes its settings when it starts.')
+                      : tr(
+                          'Saved. Restart yamabiko for the settings to take effect.'),
                   style: TextStyle(fontSize: 13, color: context.ink))),
           if (onRestart != null)
             FilledButton.tonalIcon(
                 onPressed: onRestart,
                 icon: const Icon(Icons.restart_alt, size: 18),
-                label: const Text('Restart service')),
+                label: Text(tr('Restart service'))),
           IconButton(
-              tooltip: 'Later',
+              tooltip: tr('Later'),
               icon: const Icon(Icons.close, size: 18),
               onPressed: onDismiss),
         ]),
@@ -827,31 +976,62 @@ class TopTab extends StatelessWidget {
       required this.selected,
       required this.onTap});
 
+  /// How wide the mark under the selected tab is.
+  static const double _markWidth = 34;
+
   @override
   Widget build(BuildContext context) {
     final color = selected ? context.lineColor : context.inkSoft;
+    const size = 12.0;
+    // A tab is as wide selected as not: as wide as its label set bold, or as
+    // the mark under it where that is wider. Left to its contents it grew
+    // when chosen (bold letters are wider, and the mark grows from nothing),
+    // and the tabs beside it moved over as it did.
+    final bold = TextPainter(
+      text: TextSpan(
+          text: label,
+          style: DefaultTextStyle.of(context).style.merge(
+              const TextStyle(fontSize: size, fontWeight: FontWeight.w700))),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = math.max(bold.width, _markWidth).ceilToDouble();
+    bold.dispose();
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 24, color: color),
-          const SizedBox(height: 3),
-          Text(label,
-              style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected ? context.ink : context.inkSoft)),
-          const SizedBox(height: 5),
-          AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              width: selected ? 34 : 0,
+        child: SizedBox(
+          width: width,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 24, color: color),
+            const SizedBox(height: 3),
+            Text(label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.visible,
+                style: TextStyle(
+                    fontSize: size,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? context.ink : context.inkSoft)),
+            const SizedBox(height: 5),
+            SizedBox(
+              width: _markWidth,
               height: 3,
-              decoration: BoxDecoration(
-                  color: context.lineColor,
-                  borderRadius: BorderRadius.circular(2))),
-        ]),
+              child: Center(
+                child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    width: selected ? _markWidth : 0,
+                    height: 3,
+                    decoration: BoxDecoration(
+                        color: context.lineColor,
+                        borderRadius: BorderRadius.circular(2))),
+              ),
+            ),
+          ]),
+        ),
       ),
     );
   }
@@ -886,10 +1066,9 @@ class RateChart extends StatelessWidget {
   /// How many samples the width holds; with fewer, the left is empty.
   final int capacity;
 
-  /// What the width stands for, in words.
-  final String span;
-  const RateChart(this.samples,
-      {super.key, this.capacity = 120, this.span = 'last 2 minutes'});
+  /// What the width stands for, in words; the last two minutes when not given.
+  final String? span;
+  const RateChart(this.samples, {super.key, this.capacity = 120, this.span});
 
   /// The scale the samples are drawn against.
   double get scale {
@@ -922,18 +1101,19 @@ class RateChart extends StatelessWidget {
           border: Border.all(color: context.rule)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Text('Traffic',
+          Text(tr('Traffic'),
               style: TextStyle(fontSize: 12, color: context.inkSoft)),
           const SizedBox(width: 10),
-          Text('to ${rateLabel(scale)}',
+          Text(tr('to {rate}', {'rate': rateLabel(scale)}),
               key: const ValueKey('chart-scale'),
               style: TextStyle(fontSize: 11, color: context.inkFaint)),
           const Spacer(),
-          key(context.lineColor, 'Down'),
+          key(context.lineColor, tr('Down')),
           const SizedBox(width: 12),
-          key(up, 'Up'),
+          key(up, tr('Up')),
           const SizedBox(width: 12),
-          Text(span, style: TextStyle(fontSize: 11, color: context.inkFaint)),
+          Text(span ?? tr('last 2 minutes'),
+              style: TextStyle(fontSize: 11, color: context.inkFaint)),
         ]),
         const SizedBox(height: 8),
         SizedBox(

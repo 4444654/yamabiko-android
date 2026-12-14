@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -78,9 +79,20 @@ type cfgFields struct {
 	NamesDomestic []string `json:"names_domestic,omitempty"`
 	NamesProbe    []string `json:"names_probe,omitempty"`
 	NamesSubnet   string   `json:"names_subnet,omitempty"`
-	SubURL        string   `json:"sub_url"`
-	SubUpdated    string   `json:"sub_updated"`
-	SubNodes      []string `json:"sub_nodes"`
+	NamesStale    string   `json:"names_serve_stale,omitempty"`
+	// [streams] and the inbound's access ([socks], [socks-keys]); absent
+	// stays absent, as for the names desk.
+	StreamsTCP *bool             `json:"streams_tcp,omitempty"`
+	StreamsUDP *bool             `json:"streams_udp,omitempty"`
+	SocksAllow []string          `json:"socks_allow,omitempty"`
+	SocksNoKey []string          `json:"socks_no_key,omitempty"`
+	SocksKeys  map[string]string `json:"socks_keys,omitempty"`
+	// [gateway]: absent stays absent.
+	GatewayEnabled *bool    `json:"gateway_enabled,omitempty"`
+	GatewayLAN     []string `json:"gateway_lan,omitempty"`
+	SubURL         string   `json:"sub_url"`
+	SubUpdated     string   `json:"sub_updated"`
+	SubNodes       []string `json:"sub_nodes"`
 }
 
 // fieldsFromDoc reads a parsed config into the structured field set.
@@ -98,57 +110,65 @@ func fieldsFromDoc(d *conf.Doc) cfgFields {
 		}
 	}
 	return cfgFields{
-		Exits:         exits,
-		Nodes:         d.Strs("nodes"),
-		Active:        d.Str("active", ""),
-		TunAddr:       d.Str("tun-addr", ""),
-		Tun:           d.Str("tun", "yamabiko0"),
-		TunMTU:        d.Int("tun-mtu", 1380),
-		MTU:           d.Int("mtu", 1452),
-		Transport:     d.Str("transport", "udp"),
-		TCPSNI:        d.Str("tcp-sni", ""),
-		TCPInsecure:   d.Bool("tcp-insecure", false),
-		SocksListen:   d.Str("socks-listen", ""),
-		Window:        d.Str("window", "auto"),
-		Policy:        d.Str("policy", "auto"),
-		Calibrate:     d.Bool("calibrate", true),
-		PMTU:          d.Bool("pmtu", true),
-		Keepalive:     d.Str("keepalive", "15s"),
-		Report:        d.Str("report", ""),
-		Autotune:      d.Str("autotune", ""),
-		Verbose:       d.Bool("verbose", false),
-		FECEnabled:    d.Bool("fec.enabled", false),
-		FECGen:        d.Int("fec.gen", 16),
-		FECMin:        d.Int("fec.min", 1),
-		FECTarget:     d.Float("fec.target", 0),
-		FECHARQ:       d.Bool("fec.harq", true),
-		CCEnabled:     d.Bool("cc.enabled", false),
-		CCCompete:     d.Bool("cc.compete", false),
-		ObfsEnabled:   d.Bool("obfs.enabled", false),
-		ObfsPrefix:    d.Str("obfs.prefix", "none"),
-		ChinaDirect:   d.Bool("route.china-direct", true),
-		Direct:        d.Strs("route.direct"),
-		RouteRules:    d.Strs("route.rules"),
-		RouteIPv6:     d.Str("route.ipv6", routeIPv6Block),
-		DNS:           dnsField(d),
-		Control:       d.Str("control", ""),
-		Metrics:       d.Str("metrics", ""),
-		Reorder:       d.Bool("reorder", true),
-		Paths:         d.Int("paths", 1),
-		AppsEnabled:   d.Bool("apps.enabled", false),
-		AppsSmartDNS:  d.Str("apps.smart-dns", "1.1.1.1"),
-		AppsDirect:    d.Strs("apps.direct"),
-		AppsSmart:     d.Strs("apps.smart"),
-		AppsProxy:     d.Strs("apps.proxy"),
-		NamesEnabled:  boolField(d, "names.enabled"),
-		NamesAuto:     boolField(d, "names.auto"),
-		NamesRemember: boolField(d, "names.remember"),
-		NamesDomestic: strsField(d, "names.domestic"),
-		NamesProbe:    strsField(d, "names.probe"),
-		NamesSubnet:   d.Str("names.subnet", ""),
-		SubURL:        d.Str("subscription.url", ""),
-		SubUpdated:    d.Str("subscription.updated", ""),
-		SubNodes:      d.Strs("subscription.nodes"),
+		Exits:          exits,
+		Nodes:          d.Strs("nodes"),
+		Active:         d.Str("active", ""),
+		TunAddr:        d.Str("tun-addr", ""),
+		Tun:            d.Str("tun", "yamabiko0"),
+		TunMTU:         d.Int("tun-mtu", 1380),
+		MTU:            d.Int("mtu", 1452),
+		Transport:      d.Str("transport", "udp"),
+		TCPSNI:         d.Str("tcp-sni", ""),
+		TCPInsecure:    d.Bool("tcp-insecure", false),
+		SocksListen:    d.Str("socks-listen", ""),
+		Window:         d.Str("window", "auto"),
+		Policy:         d.Str("policy", "auto"),
+		Calibrate:      d.Bool("calibrate", true),
+		PMTU:           d.Bool("pmtu", true),
+		Keepalive:      d.Str("keepalive", "15s"),
+		Report:         d.Str("report", ""),
+		Autotune:       d.Str("autotune", ""),
+		Verbose:        d.Bool("verbose", false),
+		FECEnabled:     d.Bool("fec.enabled", false),
+		FECGen:         d.Int("fec.gen", 16),
+		FECMin:         d.Int("fec.min", 1),
+		FECTarget:      d.Float("fec.target", 0),
+		FECHARQ:        d.Bool("fec.harq", true),
+		CCEnabled:      d.Bool("cc.enabled", false),
+		CCCompete:      d.Bool("cc.compete", false),
+		ObfsEnabled:    d.Bool("obfs.enabled", false),
+		ObfsPrefix:     d.Str("obfs.prefix", "none"),
+		ChinaDirect:    d.Bool("route.china-direct", true),
+		Direct:         d.Strs("route.direct"),
+		RouteRules:     d.Strs("route.rules"),
+		RouteIPv6:      d.Str("route.ipv6", routeIPv6Block),
+		DNS:            dnsField(d),
+		Control:        d.Str("control", ""),
+		Metrics:        d.Str("metrics", ""),
+		Reorder:        d.Bool("reorder", true),
+		Paths:          d.Int("paths", 1),
+		AppsEnabled:    d.Bool("apps.enabled", false),
+		AppsSmartDNS:   d.Str("apps.smart-dns", "1.1.1.1"),
+		AppsDirect:     d.Strs("apps.direct"),
+		AppsSmart:      d.Strs("apps.smart"),
+		AppsProxy:      d.Strs("apps.proxy"),
+		NamesEnabled:   boolField(d, "names.enabled"),
+		NamesAuto:      boolField(d, "names.auto"),
+		NamesRemember:  boolField(d, "names.remember"),
+		NamesDomestic:  strsField(d, "names.domestic"),
+		NamesProbe:     strsField(d, "names.probe"),
+		NamesSubnet:    d.Str("names.subnet", ""),
+		NamesStale:     d.Str("names.serve-stale", ""),
+		StreamsTCP:     boolField(d, "streams.tcp"),
+		StreamsUDP:     boolField(d, "streams.udp"),
+		SocksAllow:     strsField(d, "socks.allow"),
+		SocksNoKey:     strsField(d, "socks.no-key"),
+		GatewayEnabled: boolField(d, "gateway.enabled"),
+		GatewayLAN:     strsField(d, "gateway.lan"),
+		SubURL:         d.Str("subscription.url", ""),
+		SubUpdated:     d.Str("subscription.updated", ""),
+		SubNodes:       d.Strs("subscription.nodes"),
+		SocksKeys:      socksKeys(d),
 	}
 }
 
@@ -277,7 +297,7 @@ func composeTOML(f cfgFields, password string) string {
 	}
 	fmt.Fprintf(&b, "\n[apps]\nenabled = %v\nsmart-dns = %s\ndirect = %s\nsmart = %s\nproxy = %s\n",
 		f.AppsEnabled, q(smartDNS), arr(f.AppsDirect), arr(f.AppsSmart), arr(f.AppsProxy))
-	if f.NamesEnabled != nil || f.NamesAuto != nil || f.NamesRemember != nil || f.NamesDomestic != nil || f.NamesProbe != nil || strings.TrimSpace(f.NamesSubnet) != "" {
+	if f.NamesEnabled != nil || f.NamesAuto != nil || f.NamesRemember != nil || f.NamesDomestic != nil || f.NamesProbe != nil || strings.TrimSpace(f.NamesSubnet) != "" || strings.TrimSpace(f.NamesStale) != "" {
 		b.WriteString("\n[names]\n")
 		if f.NamesEnabled != nil {
 			fmt.Fprintf(&b, "enabled = %v\n", *f.NamesEnabled)
@@ -296,6 +316,47 @@ func composeTOML(f cfgFields, password string) string {
 		}
 		if v := strings.TrimSpace(f.NamesSubnet); v != "" {
 			fmt.Fprintf(&b, "subnet = %s\n", q(v))
+		}
+		if v := strings.TrimSpace(f.NamesStale); v != "" {
+			fmt.Fprintf(&b, "serve-stale = %s\n", q(v))
+		}
+	}
+	if f.StreamsTCP != nil || f.StreamsUDP != nil {
+		b.WriteString("\n[streams]\n")
+		if f.StreamsTCP != nil {
+			fmt.Fprintf(&b, "tcp = %v\n", *f.StreamsTCP)
+		}
+		if f.StreamsUDP != nil {
+			fmt.Fprintf(&b, "udp = %v\n", *f.StreamsUDP)
+		}
+	}
+	if f.SocksAllow != nil || f.SocksNoKey != nil {
+		b.WriteString("\n[socks]\n")
+		if f.SocksAllow != nil {
+			fmt.Fprintf(&b, "allow = %s\n", arr(f.SocksAllow))
+		}
+		if f.SocksNoKey != nil {
+			fmt.Fprintf(&b, "no-key = %s\n", arr(f.SocksNoKey))
+		}
+	}
+	if f.GatewayEnabled != nil || f.GatewayLAN != nil {
+		b.WriteString("\n[gateway]\n")
+		if f.GatewayEnabled != nil {
+			fmt.Fprintf(&b, "enabled = %v\n", *f.GatewayEnabled)
+		}
+		if f.GatewayLAN != nil {
+			fmt.Fprintf(&b, "lan = %s\n", arr(f.GatewayLAN))
+		}
+	}
+	if len(f.SocksKeys) > 0 {
+		names := make([]string, 0, len(f.SocksKeys))
+		for n := range f.SocksKeys {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		b.WriteString("\n[socks-keys]\n")
+		for _, n := range names {
+			fmt.Fprintf(&b, "%s = %s\n", n, q(f.SocksKeys[n]))
 		}
 	}
 	if strings.TrimSpace(f.SubURL) != "" {

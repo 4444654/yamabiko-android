@@ -30,21 +30,21 @@ no new Go dependency for this — it calls `wintun.dll` directly through
    ```
 
    yamabiko creates the Wintun adapter, assigns its address via `netsh`, and
-   installs the split tunnel: China stays on your normal connection, everything
-   else goes through the tunnel. Existing on-link routes (your LAN, the adapter
+   installs the split tunnel: domestic addresses stay on your normal
+   connection, everything else goes through the tunnel. Existing on-link routes (your LAN, the adapter
    subnet) are left alone. On exit it removes the adapter and its routes.
 
 ## Notes
 
-- **Routing.** Besides the China-direct split, yamabiko routes by application
+- **Routing.** Besides the split by address, yamabiko routes by application
   (`[apps]`) and by name (rules in `route.rules`, and names sorted at the DNS
   question; see the README).
-- **Routes go in through the IP Helper API.** The ~8800 China prefixes are
-  added, and on exit removed, by direct calls rather than `netsh`: a tenth of
+- **Routes go in through the IP Helper API.** The ~8800 prefixes of the
+  built-in list are added, and on exit removed, by direct calls rather than `netsh`: a tenth of
   a second to add them where `netsh` took seven. They are in
   the active store: a reboot clears them, whatever happened to the process.
-- **Other VPNs.** The "physical" gateway yamabiko keeps China and its own
-  server on is the default route of a hardware interface when there is one,
+- **Other VPNs.** The "physical" gateway yamabiko keeps direct traffic and its
+  own server on is the default route of a hardware interface when there is one,
   so another VPN's adapter is not mistaken for it. Running two tunnels that
   both want the default route is still not something to do.
 - **fake-TCP transport is Linux-only for now.** Windows yamabiko can use

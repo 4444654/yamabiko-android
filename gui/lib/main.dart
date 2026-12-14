@@ -8,12 +8,14 @@
 //   GET  /config/fields        -> structured config JSON (for the form)
 //   POST /config/fields (json)  -> compose + persist TOML (password preserved)
 //   GET  /config               -> raw TOML  | POST /config (toml) -> save raw
+//   GET/POST/DELETE /socks/keys -> the keys of devices | GET /socks/qr -> PNG
 // The core owns the TUN + routing (runs elevated); this app only drives it.
 // Override the core address with --dart-define=YAMABIKO_CONTROL=http://host:port.
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -22,10 +24,13 @@ import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'core.dart';
+import 'devicespage.dart';
+import 'l10n.dart';
 import 'logs.dart';
 import 'namespage.dart';
 import 'rail.dart';
 import 'theme.dart';
+import 'windowbar.dart';
 
 const String controlBase = String.fromEnvironment(
   'YAMABIKO_CONTROL',
@@ -35,12 +40,42 @@ const String controlBase = String.fromEnvironment(
 bool get _desktop => Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 bool _desktopReady = false;
 
+/// The window's controls, once the system title bar has been taken off: the
+/// panel's top bar is then the title bar. Null where the system keeps its own.
+WindowControls? appWindow;
+final ValueNotifier<bool> _windowMaximized = ValueNotifier<bool>(false);
+
+WindowControls _realWindow() => WindowControls(
+      minimize: () => windowManager.minimize().ignore(),
+      toggleMaximize: () async {
+        if (await windowManager.isMaximized()) {
+          await windowManager.unmaximize();
+        } else {
+          await windowManager.maximize();
+        }
+      },
+      close: () => windowManager.close().ignore(),
+      startDrag: () => windowManager.startDragging().ignore(),
+      maximized: _windowMaximized,
+    );
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await loadLook();
+  await loadLang();
   if (_desktop) {
     try {
       await windowManager.ensureInitialized();
+      try {
+        // No title bar of the system's: the bar across the top of the panel
+        // moves the window and has its buttons. Windows and Linux; macOS
+        // keeps its own, whose buttons sit on the other side.
+        if (!Platform.isMacOS) {
+          await windowManager.setTitleBarStyle(TitleBarStyle.hidden);
+          _windowMaximized.value = await windowManager.isMaximized();
+          appWindow = _realWindow();
+        }
+      } catch (_) {/* the system's title bar stays */}
       try {
         launchAtStartup.setup(
             appName: 'yamabiko', appPath: Platform.resolvedExecutable);
@@ -49,6 +84,9 @@ Future<void> main() async {
         await windowManager
             .setPreventClose(true); // close button -> hide to tray
         _desktopReady = true;
+        // The tray's menu is the system's, outside the widget tree: it is
+        // written again in the new language.
+        lang.addListener(() => rebuildTrayMenu().ignore());
       }
     } catch (_) {
       /* run as a normal window if desktop integration is unavailable */
@@ -75,26 +113,33 @@ Future<void> rebuildTrayMenu() async {
     startup = await launchAtStartup.isEnabled();
   } catch (_) {}
   await trayManager.setContextMenu(Menu(items: [
-    MenuItem(key: 'show', label: 'Show'),
+    MenuItem(key: 'show', label: tr('Show')),
     MenuItem.separator(),
     MenuItem.checkbox(
-        key: 'startup', label: 'Run at startup', checked: startup),
+        key: 'startup', label: tr('Run at startup'), checked: startup),
     MenuItem.separator(),
-    MenuItem(key: 'quit', label: 'Quit'),
+    MenuItem(key: 'quit', label: tr('Quit')),
   ]));
 }
 
 class YamabikoApp extends StatelessWidget {
-  const YamabikoApp({super.key});
+  /// The page the app opens on; the panel itself unless a test supplies one
+  /// that talks to a core of its own.
+  final Widget? home;
+  const YamabikoApp({super.key, this.home});
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<Look>(
-      valueListenable: look,
-      builder: (context, l, _) => MaterialApp(
-        title: 'yamabiko',
-        debugShowCheckedModeBanner: false,
-        theme: buildTheme(l),
-        home: const HomeShell(),
+    // A new line colour or night service comes through the theme; a new
+    // language through LangScope, which rebuilds everything under it.
+    return LangScope(
+      child: ValueListenableBuilder<Look>(
+        valueListenable: look,
+        builder: (context, l, _) => MaterialApp(
+          title: 'yamabiko',
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme(l),
+          home: home ?? HomeShell(window: appWindow),
+        ),
       ),
     );
   }
@@ -119,11 +164,16 @@ class Api {
     return Status.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
+  /// Moves to [name], an exit or a node, without a restart: the core reaches
+  /// it beside the one in use and moves only once it answers (up to 20 s).
   Future<Status> switchExit(String name) async {
     final r = await _client
         .post(Uri.parse('$base/switch?exit=${Uri.encodeQueryComponent(name)}'))
-        .timeout(const Duration(seconds: 10));
-    if (r.statusCode != 200) throw 'HTTP ${r.statusCode} ${r.body}';
+        .timeout(const Duration(seconds: 35));
+    if (r.statusCode == 202) throw RestartNeeded(r.body.trim());
+    if (r.statusCode != 200) {
+      throw r.body.trim().isEmpty ? 'HTTP ${r.statusCode}' : r.body.trim();
+    }
     return Status.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
@@ -238,6 +288,36 @@ class Api {
     return LogPage.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
+  /// The keys devices give at the SOCKS5 entry (GET /socks/keys); with a
+  /// [method] of POST or DELETE, after making or revoking the key [name].
+  Future<DeviceKeys> socksKeys([String method = 'GET', String? name]) async {
+    final uri = Uri.parse(name == null
+        ? '$base/socks/keys'
+        : '$base/socks/keys?name=${Uri.encodeQueryComponent(name)}');
+    final r = await (switch (method) {
+      'POST' => _client.post(uri),
+      'DELETE' => _client.delete(uri),
+      _ => _client.get(uri),
+    })
+        .timeout(const Duration(seconds: 8));
+    if (r.statusCode != 200) {
+      throw r.body.trim().isEmpty ? 'HTTP ${r.statusCode}' : r.body.trim();
+    }
+    return DeviceKeys.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
+  /// The [link]-th link of the key [name] as a QR code, a PNG (GET /socks/qr).
+  Future<Uint8List> socksQr(String name, int link) async {
+    final r = await _client
+        .get(Uri.parse(
+            '$base/socks/qr?name=${Uri.encodeQueryComponent(name)}&i=$link'))
+        .timeout(const Duration(seconds: 8));
+    if (r.statusCode != 200) {
+      throw r.body.trim().isEmpty ? 'HTTP ${r.statusCode}' : r.body.trim();
+    }
+    return r.bodyBytes;
+  }
+
   Future<List<dynamic>> testNodes() async {
     final r = await _client
         .get(Uri.parse('$base/nodes'))
@@ -324,13 +404,16 @@ class _ConnectionsViewState extends State<ConnectionsView> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(
-              child: BarHeading('Connections',
+              child: BarHeading(tr('Connections'),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                     Text(
                         _error ??
                             (shown.length == _conns.length
-                                ? '${_conns.length} open'
-                                : '${shown.length} of ${_conns.length} open'),
+                                ? tr('{n} open', {'n': _conns.length})
+                                : tr('{shown} of {n} open', {
+                                    'shown': shown.length,
+                                    'n': _conns.length
+                                  })),
                         key: const ValueKey('conn-count'),
                         style: TextStyle(
                             fontSize: 12,
@@ -346,13 +429,13 @@ class _ConnectionsViewState extends State<ConnectionsView> {
                         controller: _find,
                         onChanged: (_) => setState(() {}),
                         style: const TextStyle(fontSize: 13),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                             isDense: true,
-                            prefixIcon: Icon(Icons.search, size: 16),
-                            prefixIconConstraints:
-                                BoxConstraints(minWidth: 32, minHeight: 0),
-                            hintText: 'Program or address',
-                            contentPadding: EdgeInsets.symmetric(
+                            prefixIcon: const Icon(Icons.search, size: 16),
+                            prefixIconConstraints: const BoxConstraints(
+                                minWidth: 32, minHeight: 0),
+                            hintText: tr('Program or address'),
+                            contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 8, vertical: 8)),
                       ),
                     ),
@@ -364,8 +447,8 @@ class _ConnectionsViewState extends State<ConnectionsView> {
                 ? Center(
                     child: Text(
                         _conns.isEmpty
-                            ? 'no attributable connections'
-                            : 'none of them has that in it',
+                            ? tr('no attributable connections')
+                            : tr('none of them has that in it'),
                         style: TextStyle(color: context.inkFaint)))
                 : ListView.separated(
                     padding: const EdgeInsets.symmetric(vertical: 4),
@@ -403,14 +486,26 @@ class _ConnectionsViewState extends State<ConnectionsView> {
   }
 }
 
+/// A core too old to move between nodes without a restart said so.
+class RestartNeeded implements Exception {
+  final String note;
+  RestartNeeded(this.note);
+}
+
 class Status {
   final String active;
   final List<String> exits;
   final Map<String, dynamic> stats;
   final List<dynamic> hops;
   final List<Track> tracks; // the session's paths, when it has more than one
+
+  /// Exits or nodes moved from whose connections are finishing there.
+  final Map<String, int> finishing;
+
+  /// What the move that answered with this status did (POST /switch).
+  final Map<String, dynamic>? moved;
   Status(this.active, this.exits, this.stats, this.hops,
-      [this.tracks = const []]);
+      [this.tracks = const [], this.finishing = const {}, this.moved]);
 
   /// The application's bytes through the tunnel since the core started.
   int get bytesUp => _i(stats['bytes_up']);
@@ -429,6 +524,12 @@ class Status {
       ((j['paths'] as List?) ?? const [])
           .map((e) => Track.fromJson((e as Map).cast<String, dynamic>()))
           .toList(),
+      {
+        for (final f in ((j['finishing'] as List?) ?? const []))
+          if (f is Map && f['name'] is String)
+            f['name'] as String: (f['connections'] as num?)?.toInt() ?? 0,
+      },
+      (j['moved'] as Map?)?.cast<String, dynamic>(),
     );
   }
 }
@@ -437,7 +538,7 @@ class Status {
 /// "never" when there is none to read.
 String whenText(String rfc3339) {
   final t = DateTime.tryParse(rfc3339)?.toLocal();
-  if (t == null) return 'never';
+  if (t == null) return tr('never');
   String two(int v) => v.toString().padLeft(2, '0');
   return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
 }
@@ -460,12 +561,17 @@ class HomeShell extends StatefulWidget {
   /// from here. Looked for at start unless a test supplies its own.
   final CoreLauncher? launcher;
   final bool findLauncher;
+
+  /// The window's controls when the panel's top bar is its title bar; null
+  /// when the system draws one.
+  final WindowControls? window;
   const HomeShell(
       {super.key,
       this.api,
       this.now = DateTime.now,
       this.launcher,
-      this.findLauncher = true});
+      this.findLauncher = true,
+      this.window});
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
@@ -519,13 +625,14 @@ class _HomeShellState extends State<HomeShell>
         }
       }
       if (!gone && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('yamabiko was asked to stop and still answers')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(tr('yamabiko was asked to stop and still answers'))));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('yamabiko could not be stopped: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(
+                tr('yamabiko could not be stopped: {error}', {'error': e}))));
       }
     }
     if (mounted) {
@@ -570,8 +677,9 @@ class _HomeShellState extends State<HomeShell>
       await launcher.start();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('yamabiko could not be started: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(
+                tr('yamabiko could not be started: {error}', {'error': e}))));
       }
     }
     for (var i = 0; i < 12 && mounted && _status == null; i++) {
@@ -633,6 +741,12 @@ class _HomeShellState extends State<HomeShell>
   }
 
   // --- system tray / window-to-tray ---
+  @override
+  void onWindowMaximize() => _windowMaximized.value = true;
+
+  @override
+  void onWindowUnmaximize() => _windowMaximized.value = false;
+
   @override
   void onWindowClose() async {
     await windowManager.hide(); // minimise to tray instead of quitting
@@ -727,11 +841,46 @@ class _HomeShellState extends State<HomeShell>
     });
     try {
       final s = await _api.switchExit(name);
-      if (mounted) setState(() => _status = s);
+      if (mounted) {
+        setState(() => _status = s);
+        final m = s.moved;
+        if (m != null && m['already'] != true) {
+          final took = ((m['took_ms'] as num?) ?? 0) / 1000;
+          final carried = (m['carried'] as num?)?.toInt() ?? 0;
+          final from = exitParts('${m['from'] ?? ''}').$1;
+          final to = exitParts(name).$1;
+          final args = {
+            'name': to,
+            'secs': took.toStringAsFixed(1),
+            'from': from,
+            'n': carried
+          };
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              behavior: SnackBarBehavior.floating,
+              content: Text(switch (carried) {
+                0 => tr('Now at {name}, in {secs} s.', args),
+                1 => tr(
+                    'Now at {name}, in {secs} s. A connection under way '
+                    'finishes at {from}.',
+                    args),
+                _ => tr(
+                    'Now at {name}, in {secs} s. {n} connections under way '
+                    'finish at {from}.',
+                    args),
+              })));
+        }
+      }
+    } on RestartNeeded {
+      // An older core moves between nodes only when it starts.
+      if (mounted) await _startOn(name);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('switch failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text('$e'.startsWith('could not reach')
+                ? tr('Could not reach {name}: nothing changed.',
+                    {'name': exitParts(name).$1})
+                : tr('The move failed: {error}', {'error': e}))));
       }
     } finally {
       if (mounted) {
@@ -750,22 +899,26 @@ class _HomeShellState extends State<HomeShell>
     final go = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text('Move to $name'),
+        title: Text(tr('Move to {name}', {'name': name})),
         content: SizedBox(
           width: 400,
           child: Text(canRestart
-              ? 'yamabiko restarts to move between nodes. The tunnel is down '
-                  'for a few seconds while it does.'
-              : 'yamabiko moves between nodes when it starts. This records '
-                  '$name as the node to start on; restart yamabiko to move.'),
+              ? tr('yamabiko restarts to move between nodes. The tunnel is '
+                  'down for a few seconds while it does.')
+              : tr(
+                  'yamabiko moves between nodes when it starts. This records '
+                  '{name} as the node to start on; restart yamabiko to move.',
+                  {'name': name})),
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(c, false),
-              child: const Text('Cancel')),
+              child: Text(tr('Cancel'))),
           FilledButton(
               onPressed: () => Navigator.pop(c, true),
-              child: Text(canRestart ? 'Restart on $name' : 'Record')),
+              child: Text(canRestart
+                  ? tr('Restart on {name}', {'name': name})
+                  : tr('Record'))),
         ],
       ),
     );
@@ -774,8 +927,8 @@ class _HomeShellState extends State<HomeShell>
       await _api.startOn(name);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('could not move: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(tr('could not move: {error}', {'error': e}))));
       }
       return;
     }
@@ -790,7 +943,7 @@ class _HomeShellState extends State<HomeShell>
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Line colour'),
+        title: Text(tr('Line colour')),
         content: ValueListenableBuilder<Look>(
           valueListenable: look,
           builder: (c, cur, _) => SizedBox(
@@ -811,8 +964,8 @@ class _HomeShellState extends State<HomeShell>
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 dense: true,
-                title: const Text('Night service'),
-                subtitle: const Text('dark boards'),
+                title: Text(tr('Night service')),
+                subtitle: Text(tr('dark boards')),
                 value: cur.night,
                 onChanged: (v) => saveLook(Look(cur.line, v)),
               ),
@@ -821,7 +974,7 @@ class _HomeShellState extends State<HomeShell>
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+              onPressed: () => Navigator.pop(ctx), child: Text(tr('Close'))),
         ],
       ),
     );
@@ -865,57 +1018,126 @@ class _HomeShellState extends State<HomeShell>
       body = ConnectionsView(api: _api);
     } else if (_index == 4) {
       body = LogsView(read: _api.logs);
+    } else if (_index == 5) {
+      body = DevicesView(
+          load: _api.socksKeys,
+          add: (name) => _api.socksKeys('POST', name),
+          revoke: (name) => _api.socksKeys('DELETE', name),
+          qr: _api.socksQr);
     } else {
       body = SettingsView(api: _api, onSaved: _saved);
     }
-    const tabs = [
-      (Icons.train_outlined, 'Service'),
-      (Icons.alt_route, 'Apps'),
-      (Icons.dns_outlined, 'Names'),
-      (Icons.lan_outlined, 'Connections'),
-      (Icons.receipt_long_outlined, 'Log'),
-      (Icons.tune, 'Settings'),
+    final tabs = [
+      (Icons.train_outlined, tr('Service')),
+      (Icons.alt_route, tr('Apps')),
+      (Icons.dns_outlined, tr('Names')),
+      (Icons.lan_outlined, tr('Connections')),
+      (Icons.receipt_long_outlined, tr('Log')),
+      (Icons.devices_other_outlined, tr('Devices')),
+      (Icons.tune, tr('Settings')),
     ];
+    final window = widget.window;
+    // Two groups with the bar's free space between them: where to go, and
+    // what the core and the panel are set to. The tabs scroll sideways in a
+    // window too narrow for them all.
+    final bar = Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Flexible(
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            // The logo: its lettering is dark, so night service has a copy
+            // with the lettering light. It takes no clicks: the window is
+            // moved by it as by the empty bar around it.
+            IgnorePointer(
+              child: Image.asset(
+                  context.isNight ? 'assets/logo-night.png' : 'assets/logo.png',
+                  key: const ValueKey('logo'),
+                  width: 105,
+                  height: 64,
+                  filterQuality: FilterQuality.medium,
+                  semanticLabel: 'yamabiko'),
+            ),
+            const SizedBox(width: 28),
+            Flexible(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  for (var i = 0; i < tabs.length; i++)
+                    TopTab(
+                        icon: tabs[i].$1,
+                        label: tabs[i].$2,
+                        selected: _index == i,
+                        onTap: () => setState(() => _index = i)),
+                ]),
+              ),
+            ),
+          ]),
+        ),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(width: 12),
+          CorePill(
+            connected,
+            busy: _stopping
+                ? tr('Stopping')
+                : (_starting ? tr('Starting') : null),
+            onStop: connected ? _stopCore : null,
+            onRestart: connected && _launcher != null ? _restartCore : null,
+          ),
+          const SizedBox(width: 6),
+          // Each language is offered in its own words, so that someone who
+          // cannot read the one shown can still find theirs. A choice
+          // applies at once.
+          PopupMenuButton<Lang>(
+            key: const ValueKey('lang-menu'),
+            icon: const Icon(Icons.translate),
+            tooltip: tr('Language'),
+            onSelected: saveLang,
+            itemBuilder: (context) => [
+              for (final l in Lang.values)
+                PopupMenuItem<Lang>(
+                  key: ValueKey('lang-${l.name}'),
+                  value: l,
+                  child: Row(children: [
+                    SizedBox(
+                        width: 26,
+                        child: l == lang.value
+                            ? Icon(Icons.check,
+                                size: 18, color: context.lineColor)
+                            : null),
+                    Text(langNames[l]!),
+                  ]),
+                ),
+            ],
+          ),
+          IconButton(
+            icon: const Icon(Icons.palette_outlined),
+            tooltip: tr('Line colour'),
+            onPressed: _pickLook,
+          ),
+        ]),
+      ],
+    );
     return Scaffold(
       body: Column(children: [
         // The bar across the top: the name, where to go, and whether the core
-        // is answering.
+        // is answering. Where the window has no title bar of the system's it
+        // is the title bar too: its empty parts move the window, and the
+        // window's buttons sit in its corner.
         Container(
-          padding: const EdgeInsets.fromLTRB(22, 8, 16, 4),
           decoration: BoxDecoration(
               color: context.board,
               border: Border(bottom: BorderSide(color: context.rule))),
-          child: Row(children: [
-            // The logo: its lettering is dark, so night service has a copy with
-            // the lettering light.
-            Image.asset(
-                context.isNight ? 'assets/logo-night.png' : 'assets/logo.png',
-                key: const ValueKey('logo'),
-                width: 105,
-                height: 64,
-                filterQuality: FilterQuality.medium,
-                semanticLabel: 'yamabiko'),
-            const SizedBox(width: 28),
-            for (var i = 0; i < tabs.length; i++)
-              TopTab(
-                  icon: tabs[i].$1,
-                  label: tabs[i].$2,
-                  selected: _index == i,
-                  onTap: () => setState(() => _index = i)),
-            const Spacer(),
-            CorePill(
-              connected,
-              busy: _stopping ? 'Stopping' : (_starting ? 'Starting' : null),
-              onStop: connected ? _stopCore : null,
-              onRestart: connected && _launcher != null ? _restartCore : null,
-            ),
-            const SizedBox(width: 6),
-            IconButton(
-              icon: const Icon(Icons.palette_outlined),
-              tooltip: 'Line colour',
-              onPressed: _pickLook,
-            ),
-          ]),
+          child: window == null
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 8, 16, 4), child: bar)
+              : Stack(children: [
+                  Positioned.fill(child: WindowDragArea(window)),
+                  // Clear of the window's three buttons, 46 wide each.
+                  Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 8, 146, 4),
+                      child: bar),
+                  Positioned(top: 0, right: 0, child: CaptionButtons(window)),
+                ]),
         ),
         if (_restartDue && connected)
           RestartNotice(
@@ -956,7 +1178,7 @@ class NodeCheck {
       ? Service.suspended
       : (rttMs >= slowMs ? Service.delayed : Service.normal);
 
-  String get detail => ok ? '$rttMs ms' : 'no answer';
+  String get detail => ok ? '$rttMs ms' : tr('no answer');
 }
 
 class _LineChoice extends StatelessWidget {
@@ -985,13 +1207,23 @@ class _LineChoice extends StatelessWidget {
                 decoration: BoxDecoration(
                     color: line.color, borderRadius: BorderRadius.circular(3))),
             const SizedBox(width: 9),
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(line.name,
-                  style: const TextStyle(
-                      fontSize: 13, fontWeight: FontWeight.w700)),
-              Text(line.kana,
-                  style: TextStyle(fontSize: 10, color: context.inkSoft)),
-            ]),
+            // Cut short rather than overflow the tile, should the system's
+            // text be scaled up.
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(line.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.w700)),
+                    Text(line.kana,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 10, color: context.inkSoft)),
+                  ]),
+            ),
           ]),
         ),
       );
@@ -1058,14 +1290,15 @@ class DashboardView extends StatelessWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const ServiceMark(Service.suspended, size: 56),
           const SizedBox(height: 14),
-          Text(stoppedHere ? 'Service stopped' : 'Service suspended',
+          Text(stoppedHere ? tr('Service stopped') : tr('Service suspended'),
               style:
                   const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
           Text(
               stoppedHere
-                  ? 'yamabiko was stopped from this panel.'
-                  : 'yamabiko does not answer at\n$controlBase',
+                  ? tr('yamabiko was stopped from this panel.')
+                  : tr('yamabiko does not answer at\n{address}',
+                      {'address': controlBase}),
               textAlign: TextAlign.center,
               style: TextStyle(color: context.inkSoft)),
           if (error != null && !stoppedHere) ...[
@@ -1083,24 +1316,25 @@ class DashboardView extends StatelessWidget {
                           height: 16,
                           child: CircularProgressIndicator(strokeWidth: 2))
                       : const Icon(Icons.play_arrow),
-                  label: const Text('Start service')),
+                  label: Text(tr('Start service'))),
               const SizedBox(width: 10),
             ],
             OutlinedButton.icon(
                 onPressed: onRetry,
                 icon: const Icon(Icons.refresh),
-                label: const Text('Try again')),
+                label: Text(tr('Try again'))),
           ]),
           const SizedBox(height: 16),
           SizedBox(
             width: 460,
             child: Text(
                 onStart != null
-                    ? 'Starting it asks for administrator rights when its '
-                        'configuration creates a network adapter.'
-                    : 'Start yamabiko with control = "127.0.0.1:9301" in its '
+                    ? tr('Starting it asks for administrator rights when its '
+                        'configuration creates a network adapter.')
+                    : tr(
+                        'Start yamabiko with control = "127.0.0.1:9301" in its '
                         'configuration. Put yamabiko and yamabiko.toml beside '
-                        'this panel and it can be started from here.',
+                        'this panel and it can be started from here.'),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12, color: context.inkFaint)),
           ),
@@ -1125,7 +1359,7 @@ class DashboardView extends StatelessWidget {
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Text('Service status',
+              Text(tr('Service status'),
                   style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
@@ -1133,8 +1367,8 @@ class DashboardView extends StatelessWidget {
               const SizedBox(width: 12),
               Text(
                   checkedAt == null
-                      ? 'not checked yet'
-                      : 'as of ${_clock(checkedAt!)}',
+                      ? tr('not checked yet')
+                      : tr('as of {time}', {'time': _clock(checkedAt!)}),
                   style: TextStyle(fontSize: 12, color: context.inkSoft)),
               const Spacer(),
               OutlinedButton.icon(
@@ -1145,7 +1379,7 @@ class DashboardView extends StatelessWidget {
                         height: 14,
                         child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.refresh, size: 16),
-                label: const Text('Check'),
+                label: Text(tr('Check')),
               ),
             ]),
             const SizedBox(height: 12),
@@ -1158,8 +1392,8 @@ class DashboardView extends StatelessWidget {
                     key: ValueKey('exit:$e'),
                     name: name,
                     service: c?.service ?? Service.unknown,
-                    detail:
-                        c?.detail ?? (e == s.active ? 'in use' : 'not checked'),
+                    detail: c?.detail ??
+                        (e == s.active ? tr('in use') : tr('not checked')),
                     inUse: e == s.active,
                     busy: switching && e == pending,
                     onTap:
@@ -1173,7 +1407,8 @@ class DashboardView extends StatelessWidget {
                   key: ValueKey('node:$name'),
                   name: name,
                   service: checks[name]?.service ?? Service.unknown,
-                  detail: '${checks[name]?.detail ?? 'not checked'} · restart',
+                  detail: tr('{detail} · restart',
+                      {'detail': checks[name]?.detail ?? tr('not checked')}),
                   onTap: onStartOn == null ? null : () => onStartOn!(name),
                 ),
             ]),
@@ -1187,75 +1422,81 @@ class DashboardView extends StatelessWidget {
           onSwitch: switching ? null : onSwitch,
           address: checks[exitParts(s.active).$1]?.server,
           secured: s.secured,
+          finishing: s.finishing,
         ),
         if (s.tracks.isNotEmpty) ...[
-          BarHeading('Tracks',
+          BarHeading(tr('Tracks'),
               trailing: Text(
-                  '${s.tracks.where((t) => t.active).length} of ${s.tracks.length} in service',
+                  tr('{n} of {all} in service', {
+                    'n': s.tracks.where((t) => t.active).length,
+                    'all': s.tracks.length
+                  }),
                   style: TextStyle(fontSize: 12, color: context.inkSoft))),
           TrackBoard(s.tracks),
         ],
-        const BarHeading('Line'),
+        BarHeading(tr('Line')),
         RateChart(history),
         const SizedBox(height: 12),
         FigureRow([
           (w) => Figure(
               width: w,
-              label: 'Down',
+              label: tr('Down'),
               value: rateParts(rateDown).$1,
               unit: rateParts(rateDown).$2,
-              note: '${amount(s.bytesDown)} in all'),
+              note: tr('{amount} in all', {'amount': amount(s.bytesDown)})),
           (w) => Figure(
               width: w,
-              label: 'Up',
+              label: tr('Up'),
               value: rateParts(rateUp).$1,
               unit: rateParts(rateUp).$2,
-              note: '${amount(s.bytesUp)} in all'),
+              note: tr('{amount} in all', {'amount': amount(s.bytesUp)})),
           (w) => Figure(
               width: w,
-              label: 'Round trip',
+              label: tr('Round trip'),
               value: rtt > 0 ? rtt.toStringAsFixed(1) : '—',
               unit: 'ms',
               note: minRtt > 0
-                  ? 'shortest ${minRtt.toStringAsFixed(1)} ms'
-                  : 'not measured on this session'),
+                  ? tr('shortest {ms} ms', {'ms': minRtt.toStringAsFixed(1)})
+                  : tr('not measured on this session')),
           (w) => Figure(
               width: w,
-              label: 'Capacity',
+              label: tr('Capacity'),
               value: bw > 0 ? bw.toStringAsFixed(1) : '—',
               unit: 'Mbit/s'),
           (w) => Figure(
               width: w,
-              label: 'Lost inbound',
+              label: tr('Lost inbound'),
               value: _d(st['loss_pct']).toStringAsFixed(2),
               unit: '%'),
           (w) => Figure(
               width: w,
-              label: 'Repaired',
+              label: tr('Repaired'),
               value: '${_i(st['recovered'])}',
-              unit: 'of ${_i(st['delivered'])}'),
+              unit: tr('of {n}', {'n': _i(st['delivered'])})),
           (w) => Figure(
               width: w,
-              label: 'Sizes dropped',
-              value: lo == 0 && hi == 0 ? 'none' : '$lo–$hi',
+              label: tr('Sizes dropped'),
+              value: lo == 0 && hi == 0 ? tr('none') : '$lo–$hi',
               unit: lo == 0 && hi == 0 ? '' : 'B'),
           (w) => Figure(
               width: w,
-              label: 'Largest datagram',
+              label: tr('Largest datagram'),
               value: '${_i(st['max_wire'])}',
               unit: 'B'),
         ]),
         if (s.hops.isNotEmpty) ...[
-          const BarHeading('Route'),
+          BarHeading(tr('Route')),
           LineMap([
-            const Stop('here', ''),
+            Stop(tr('here'), ''),
             for (final h in s.hops)
               () {
                 final m = (h as Map).cast<String, dynamic>();
                 return Stop(
-                    'hop ${_i(m['hop'])}',
+                    tr('hop {n}', {'n': _i(m['hop'])}),
                     '${_d(m['min_rtt_ms']).toStringAsFixed(0)} ms · '
-                        '${_d(m['loss_pct']).toStringAsFixed(1)} % lost');
+                    '${tr('{pct} % lost', {
+                          'pct': _d(m['loss_pct']).toStringAsFixed(1)
+                        })}');
               }(),
           ]),
         ],
@@ -1358,7 +1599,7 @@ class _SettingsViewState extends State<SettingsView> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _note = 'load failed: $e';
+        _note = tr('load failed: {error}', {'error': e});
         _noteOk = false;
       });
     }
@@ -1379,7 +1620,9 @@ class _SettingsViewState extends State<SettingsView> {
       }
       for (final k in _numKeys) {
         final value = int.tryParse(_tc[k]!.text.trim());
-        if (value == null) throw FormatException('$k must be an integer');
+        if (value == null) {
+          throw FormatException(tr('{key} must be an integer', {'key': k}));
+        }
         out[k] = value;
       }
       out['exits'] = _lines(_exits);
@@ -1390,7 +1633,7 @@ class _SettingsViewState extends State<SettingsView> {
       widget.onSaved?.call();
       if (!mounted) return;
       setState(() {
-        _note = note.isEmpty ? 'saved' : note;
+        _note = note.isEmpty ? tr('saved') : note;
         _noteOk = true;
       });
     } catch (e) {
@@ -1420,7 +1663,7 @@ class _SettingsViewState extends State<SettingsView> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _note = 'load failed: $e';
+        _note = tr('load failed: {error}', {'error': e});
         _noteOk = false;
       });
     } finally {
@@ -1436,7 +1679,7 @@ class _SettingsViewState extends State<SettingsView> {
       widget.onSaved?.call();
       if (!mounted) return;
       setState(() {
-        _note = note.isEmpty ? 'saved' : note;
+        _note = note.isEmpty ? tr('saved') : note;
         _noteOk = true;
       });
     } catch (e) {
@@ -1459,7 +1702,7 @@ class _SettingsViewState extends State<SettingsView> {
     final url = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Subscription'),
+        title: Text(tr('Subscription')),
         content: SizedBox(
           width: 460,
           child: Column(
@@ -1470,31 +1713,34 @@ class _SettingsViewState extends State<SettingsView> {
                   key: const ValueKey('sub-url'),
                   controller: ctrl,
                   autofocus: known.isEmpty,
-                  decoration: const InputDecoration(
-                      labelText: 'Address',
-                      hintText: 'https://… a list of tsubasa:// nodes'),
+                  decoration: InputDecoration(
+                      labelText: tr('Address'),
+                      hintText: tr('https://… a list of tsubasa:// nodes')),
                 ),
                 const SizedBox(height: 12),
                 if (known.isNotEmpty)
                   Text(
-                      '$count ${count == 1 ? 'node' : 'nodes'} from it, '
-                      'last fetched $updated',
+                      count == 1
+                          ? tr('1 node from it, last fetched {when}',
+                              {'when': updated})
+                          : tr('{n} nodes from it, last fetched {when}',
+                              {'n': count, 'when': updated}),
                       key: const ValueKey('sub-state'),
                       style: TextStyle(fontSize: 13, color: c.ink)),
                 const SizedBox(height: 6),
                 Text(
-                    'Fetching replaces the nodes this subscription gave '
-                    'before with the ones it gives now. Nodes added by hand '
-                    'stay.',
+                    tr('Fetching replaces the nodes this subscription gave '
+                        'before with the ones it gives now. Nodes added by hand '
+                        'stay.'),
                     style: TextStyle(fontSize: 12, color: c.inkSoft)),
               ]),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+              onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
           FilledButton(
               onPressed: () => Navigator.pop(c, ctrl.text.trim()),
-              child: Text(known.isEmpty ? 'Fetch' : 'Update')),
+              child: Text(known.isEmpty ? tr('Fetch') : tr('Update'))),
         ],
       ),
     );
@@ -1502,7 +1748,7 @@ class _SettingsViewState extends State<SettingsView> {
     if (!mounted) return;
     if (url == null || url.isEmpty) return;
     setState(() {
-      _note = 'fetching the subscription…';
+      _note = tr('fetching the subscription…');
       _noteOk = true;
     });
     try {
@@ -1510,14 +1756,15 @@ class _SettingsViewState extends State<SettingsView> {
       widget.onSaved?.call();
       if (!mounted) return;
       setState(() {
-        _note = res.isEmpty ? 'fetched' : res;
+        _note = res.isEmpty ? tr('fetched') : res;
         _noteOk = true;
       });
       await _load(keepNote: true);
     } catch (e) {
       if (mounted) {
         setState(() {
-          _note = 'the subscription could not be fetched: $e';
+          _note = tr(
+              'the subscription could not be fetched: {error}', {'error': e});
           _noteOk = false;
         });
       }
@@ -1526,7 +1773,7 @@ class _SettingsViewState extends State<SettingsView> {
 
   Future<void> _testNodes() async {
     setState(() {
-      _note = 'testing nodes…';
+      _note = tr('testing nodes…');
       _noteOk = true;
     });
     try {
@@ -1535,11 +1782,11 @@ class _SettingsViewState extends State<SettingsView> {
       await showDialog<void>(
         context: context,
         builder: (c) => AlertDialog(
-          title: const Text('Service status'),
+          title: Text(tr('Service status')),
           content: SizedBox(
             width: 360,
             child: res.isEmpty
-                ? const Text('no nodes configured')
+                ? Text(tr('no nodes configured'))
                 : Column(
                     mainAxisSize: MainAxisSize.min,
                     children: res.map((e) {
@@ -1551,7 +1798,8 @@ class _SettingsViewState extends State<SettingsView> {
                             ok ? Service.normal : Service.suspended,
                             size: 20),
                         title: Text('${n['name'] ?? n['server']}'),
-                        trailing: Text(ok ? '${n['rtt_ms']} ms' : 'no answer',
+                        trailing: Text(
+                            ok ? '${n['rtt_ms']} ms' : tr('no answer'),
                             style: const TextStyle(fontSize: 12)),
                       );
                     }).toList(),
@@ -1559,7 +1807,7 @@ class _SettingsViewState extends State<SettingsView> {
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(c), child: const Text('Close')),
+                onPressed: () => Navigator.pop(c), child: Text(tr('Close'))),
           ],
         ),
       );
@@ -1567,7 +1815,7 @@ class _SettingsViewState extends State<SettingsView> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _note = 'node test failed: $e';
+          _note = tr('node test failed: {error}', {'error': e});
           _noteOk = false;
         });
       }
@@ -1581,11 +1829,15 @@ class _SettingsViewState extends State<SettingsView> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           SegmentedButton<bool>(
-            segments: const [
+            segments: [
               ButtonSegment(
-                  value: false, label: Text('Form'), icon: Icon(Icons.tune)),
+                  value: false,
+                  label: Text(tr('Form')),
+                  icon: const Icon(Icons.tune)),
               ButtonSegment(
-                  value: true, label: Text('Raw TOML'), icon: Icon(Icons.code)),
+                  value: true,
+                  label: Text(tr('Raw TOML')),
+                  icon: const Icon(Icons.code)),
             ],
             selected: {_rawMode},
             onSelectionChanged: (_saving || _rawLoading)
@@ -1605,19 +1857,19 @@ class _SettingsViewState extends State<SettingsView> {
               onPressed:
                   (_loading || _saving || _rawLoading) ? null : _importSub,
               icon: const Icon(Icons.cloud_download_outlined, size: 18),
-              label: const Text('Subscription')),
+              label: Text(tr('Subscription'))),
           const SizedBox(width: 8),
           TextButton.icon(
               onPressed:
                   (_loading || _saving || _rawLoading) ? null : _testNodes,
               icon: const Icon(Icons.speed_outlined, size: 18),
-              label: const Text('Test')),
+              label: Text(tr('Test'))),
           const SizedBox(width: 8),
           if (!_rawMode)
             TextButton.icon(
                 onPressed: (_loading || _saving) ? null : _load,
                 icon: const Icon(Icons.refresh, size: 18),
-                label: const Text('Reload')),
+                label: Text(tr('Reload'))),
           const SizedBox(width: 8),
           FilledButton.icon(
             onPressed: (_loading || _saving || (_rawMode && !_rawLoaded))
@@ -1629,7 +1881,7 @@ class _SettingsViewState extends State<SettingsView> {
                     height: 16,
                     child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.save, size: 18),
-            label: const Text('Save'),
+            label: Text(tr('Save')),
           ),
         ]),
         const SizedBox(height: 12),
@@ -1658,7 +1910,7 @@ class _SettingsViewState extends State<SettingsView> {
                     ? const CircularProgressIndicator()
                     : TextButton(
                         onPressed: _enterRaw,
-                        child: const Text('Retry loading config')))
+                        child: Text(tr('Retry loading config'))))
             : Padding(
                 padding: const EdgeInsets.all(12),
                 child: TextField(
@@ -1676,69 +1928,82 @@ class _SettingsViewState extends State<SettingsView> {
   Widget _form() {
     if (_loading) return const Center(child: CircularProgressIndicator());
     return ListView(children: [
-      _section('Exits and routing'),
-      _multi(_exits, 'Exits (one "name=host:port" per line)'),
-      _multi(_nodes,
-          'Nodes (one tsubasa:// URI per line — from the subscription, or hand-added)'),
-      _txt('active', 'Active exit', hint: 'name of the startup exit'),
-      _sw('china_direct', 'Keep China direct',
-          'China IPs bypass the tunnel (embedded chnroute)'),
-      _multi(_direct, 'Extra direct CIDRs (one per line)'),
-      _multi(_rules,
-          'Route rules, one per line (cidr,8.8.8.0/24,direct · suffix,example.com,direct; names are edited on the Names page too)'),
-      _section('Interface'),
+      _section(tr('Exits and routing')),
+      _multi(_exits, tr('Exits (one "name=host:port" per line)')),
+      _multi(
+          _nodes,
+          tr('Nodes (one tsubasa:// URI per line — from the subscription, or '
+              'hand-added)')),
+      _txt('active', tr('Active exit'), hint: tr('name of the startup exit')),
+      _sw('china_direct', tr('Keep China direct'),
+          tr('China IPs bypass the tunnel (embedded chnroute)')),
+      _multi(_direct, tr('Extra direct CIDRs (one per line)')),
+      _multi(
+          _rules,
+          tr('Route rules, one per line (cidr,8.8.8.0/24,direct · '
+              'suffix,example.com,direct; names are edited on the Names page '
+              'too)')),
+      _section(tr('Interface')),
       Row(children: [
-        Expanded(child: _txt('tun_addr', 'TUN address', hint: '10.9.0.2/24')),
+        Expanded(
+            child: _txt('tun_addr', tr('TUN address'), hint: '10.9.0.2/24')),
         const SizedBox(width: 12),
-        Expanded(child: _txt('tun', 'TUN name')),
+        Expanded(child: _txt('tun', tr('TUN name'))),
       ]),
       Row(children: [
         Expanded(child: _txt('tun_mtu', 'TUN MTU')),
         const SizedBox(width: 12),
-        Expanded(child: _txt('mtu', 'Wire MTU')),
+        Expanded(child: _txt('mtu', tr('Wire MTU'))),
       ]),
-      _section('Transport'),
-      _dd('transport', 'Wire transport',
+      _section(tr('Transport')),
+      _dd('transport', tr('Wire transport'),
           const ['udp', 'tcp', 'auto', 'faketcp', 'faketcp-auto']),
       Row(children: [
         Expanded(
-            child: _txt('tcp_sni', 'TCP/TLS SNI', hint: 'blank = plain TCP')),
+            child:
+                _txt('tcp_sni', 'TCP/TLS SNI', hint: tr('blank = plain TCP'))),
         const SizedBox(width: 12),
         Expanded(
-            child:
-                _txt('socks_listen', 'SOCKS listen', hint: 'blank = TUN mode')),
+            child: _txt('socks_listen', tr('SOCKS listen'),
+                hint: tr('blank = TUN mode'))),
       ]),
-      _sw('tcp_insecure', 'TCP insecure TLS',
-          'skip certificate verification for self-signed stream exits'),
-      _txt('window', 'Drop window', hint: 'auto | LO-HI | none'),
-      _dd('policy', 'Reshape policy', const ['auto', 'padup', 'split']),
-      _sw('calibrate', 'Self-calibrate', 'discover + track the drop window'),
-      _sw('pmtu', 'PMTU discovery', 'find the largest non-fragmenting size'),
-      _sw('reorder', 'Reorder buffer',
-          'resequence tunnel DATA before the inner TCP sees it'),
-      _txt('paths', 'Paths',
-          hint: '1 = one socket; 4 = four source ports, best ones used'),
-      _section('Error correction'),
-      _sw('fec_enabled', 'Forward error correction',
-          'recover loss without retransmits (set on both ends)'),
+      _sw('tcp_insecure', tr('TCP insecure TLS'),
+          tr('skip certificate verification for self-signed stream exits')),
+      _txt('window', tr('Drop window'), hint: 'auto | LO-HI | none'),
+      _dd('policy', tr('Reshape policy'), const ['auto', 'padup', 'split']),
+      _sw('calibrate', tr('Self-calibrate'),
+          tr('discover + track the drop window')),
+      _sw('pmtu', tr('PMTU discovery'),
+          tr('find the largest non-fragmenting size')),
+      _sw('reorder', tr('Reorder buffer'),
+          tr('resequence tunnel DATA before the inner TCP sees it')),
+      _txt('paths', tr('Paths'),
+          hint: tr('1 = one socket; 4 = four source ports, best ones used')),
+      _section(tr('Error correction')),
+      _sw('fec_enabled', tr('Forward error correction'),
+          tr('recover loss without retransmits (set on both ends)')),
       Row(children: [
-        Expanded(child: _txt('fec_gen', 'Sources / generation')),
+        Expanded(child: _txt('fec_gen', tr('Sources / generation'))),
         const SizedBox(width: 12),
-        Expanded(child: _txt('fec_min', 'Baseline repairs')),
+        Expanded(child: _txt('fec_min', tr('Baseline repairs'))),
       ]),
-      _section('Congestion control'),
-      _sw('cc_enabled', 'Copa pacing',
-          'delay-based, loss-insensitive (both ends)'),
-      _sw('cc_compete', 'Competitive mode', 'hold share vs buffer-fillers'),
-      _section('Obfuscation'),
-      _sw('obfs_enabled', 'Obfuscation', 'PSK-keyed wire (set on both ends)'),
-      _dd('obfs_prefix', 'Obfuscation prefix', const ['none', 'tls']),
-      _section('Tuning and endpoints'),
-      _txt('autotune', 'Autotune interval', hint: 'e.g. 30m (blank = off)'),
-      _txt('keepalive', 'Keepalive', hint: 'e.g. 15s'),
-      _txt('report', 'Scorecard interval', hint: 'e.g. 1h (blank = off)'),
-      _txt('control', 'Control endpoint', hint: '127.0.0.1:9301'),
-      _txt('metrics', 'Metrics endpoint', hint: 'blank = off'),
+      _section(tr('Congestion control')),
+      _sw('cc_enabled', tr('Copa pacing'),
+          tr('delay-based, loss-insensitive (both ends)')),
+      _sw('cc_compete', tr('Competitive mode'),
+          tr('hold share vs buffer-fillers')),
+      _section(tr('Obfuscation')),
+      _sw('obfs_enabled', tr('Obfuscation'),
+          tr('PSK-keyed wire (set on both ends)')),
+      _dd('obfs_prefix', tr('Obfuscation prefix'), const ['none', 'tls']),
+      _section(tr('Tuning and endpoints')),
+      _txt('autotune', tr('Autotune interval'),
+          hint: tr('e.g. 30m (blank = off)')),
+      _txt('keepalive', tr('Keepalive'), hint: tr('e.g. 15s')),
+      _txt('report', tr('Scorecard interval'),
+          hint: tr('e.g. 1h (blank = off)')),
+      _txt('control', tr('Control endpoint'), hint: '127.0.0.1:9301'),
+      _txt('metrics', tr('Metrics endpoint'), hint: tr('blank = off')),
       const SizedBox(height: 8),
     ]);
   }
@@ -1856,7 +2121,7 @@ class _AppsViewState extends State<AppsView> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _note = 'load failed: $e';
+        _note = tr('load failed: {error}', {'error': e});
         _noteOk = false;
       });
     }
@@ -1884,18 +2149,18 @@ class _AppsViewState extends State<AppsView> {
     final name = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Add application'),
+        title: Text(tr('Add application')),
         content: TextField(
             controller: ctrl,
             autofocus: true,
             decoration:
-                const InputDecoration(hintText: 'executable, e.g. cs2.exe')),
+                InputDecoration(hintText: tr('executable, e.g. cs2.exe'))),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+              onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
           FilledButton(
               onPressed: () => Navigator.pop(c, ctrl.text.trim()),
-              child: const Text('Add')),
+              child: Text(tr('Add'))),
         ],
       ),
     );
@@ -1924,7 +2189,7 @@ class _AppsViewState extends State<AppsView> {
       widget.onSaved?.call();
       if (!mounted) return;
       setState(() {
-        _note = note.isEmpty ? 'saved' : note;
+        _note = note.isEmpty ? tr('saved') : note;
         _noteOk = true;
       });
     } catch (e) {
@@ -1945,7 +2210,7 @@ class _AppsViewState extends State<AppsView> {
       padding: const EdgeInsets.fromLTRB(28, 18, 28, 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Text('Routing by application',
+          Text(tr('Routing by application'),
               style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
@@ -1954,12 +2219,12 @@ class _AppsViewState extends State<AppsView> {
           TextButton.icon(
               onPressed: _load,
               icon: const Icon(Icons.refresh, size: 18),
-              label: const Text('Reload')),
+              label: Text(tr('Reload'))),
           const SizedBox(width: 8),
           OutlinedButton.icon(
               onPressed: _addDialog,
               icon: const Icon(Icons.add, size: 18),
-              label: const Text('Add app')),
+              label: Text(tr('Add app'))),
           const SizedBox(width: 8),
           FilledButton.icon(
             onPressed: _saving ? null : _save,
@@ -1969,23 +2234,23 @@ class _AppsViewState extends State<AppsView> {
                     height: 16,
                     child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.save, size: 18),
-            label: const Text('Save'),
+            label: Text(tr('Save')),
           ),
         ]),
         const SizedBox(height: 6),
         Text(
-            'Drag apps between columns. Direct = bypass tunnel · Smart = overseas DNS + tunnel · '
-            'Proxy = fully tunnelled.',
+            tr('Drag apps between columns. Direct = bypass tunnel · Smart = '
+                'overseas DNS + tunnel · Proxy = fully tunnelled.'),
             style: TextStyle(fontSize: 12, color: context.inkSoft)),
         const SizedBox(height: 10),
         Row(children: [
           Switch(
               value: _enabled, onChanged: (v) => setState(() => _enabled = v)),
           const SizedBox(width: 4),
-          Text(_enabled ? 'Per-app routing ON' : 'Per-app routing OFF',
+          Text(_enabled ? tr('Per-app routing ON') : tr('Per-app routing OFF'),
               style: const TextStyle(fontSize: 13)),
           const SizedBox(width: 24),
-          Text('Smart DNS',
+          Text(tr('Smart DNS'),
               style: TextStyle(fontSize: 12, color: context.inkSoft)),
           const SizedBox(width: 8),
           SizedBox(
@@ -1999,8 +2264,9 @@ class _AppsViewState extends State<AppsView> {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-                'Smart apps resolve via this overseas resolver (foreign IPs). '
-                'Direct apps bypass the tunnel, straight out the physical NIC.',
+                tr('Smart apps resolve via this overseas resolver (foreign '
+                    'IPs). Direct apps bypass the tunnel, straight out the '
+                    'physical NIC.'),
                 style: TextStyle(fontSize: 11, color: context.inkSoft)),
           ),
         ]),
@@ -2008,16 +2274,16 @@ class _AppsViewState extends State<AppsView> {
         Expanded(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(
-                child: _column(
-                    'Direct', 'bypass tunnel', _direct, context.inkSoft)),
+                child: _column(tr('Direct'), tr('bypass tunnel'), _direct,
+                    context.inkSoft)),
             const SizedBox(width: 12),
             Expanded(
-                child: _column(
-                    'Smart', 'overseas DNS + tunnel', _smart, context.late)),
+                child: _column(tr('Smart'), tr('overseas DNS + tunnel'), _smart,
+                    context.late)),
             const SizedBox(width: 12),
             Expanded(
-                child: _column(
-                    'Proxy', 'fully tunnelled', _proxy, context.lineColor)),
+                child: _column(tr('Proxy'), tr('fully tunnelled'), _proxy,
+                    context.lineColor)),
           ]),
         ),
         if (_note != null) ...[
@@ -2076,7 +2342,7 @@ class _AppsViewState extends State<AppsView> {
                 child: list.isEmpty
                     ? Padding(
                         padding: const EdgeInsets.only(top: 24),
-                        child: Text('drop apps here',
+                        child: Text(tr('drop apps here'),
                             style: TextStyle(
                                 fontSize: 12, color: context.inkFaint)))
                     : Wrap(

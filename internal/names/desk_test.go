@@ -29,6 +29,7 @@ var (
 type world struct {
 	mu     sync.Mutex
 	events []string
+	raw    [][]byte // the DNS messages written towards the applications
 	setErr error
 	gate   chan struct{} // when set, a route is made only once it closes
 }
@@ -78,7 +79,14 @@ func (w *world) toApp(pkt []byte) error {
 	for _, a := range addrs {
 		as = append(as, a.Addr.String())
 	}
-	w.add(fmt.Sprintf("answer %s %s->%s id=%d rcode=%d [%s]", q.Name, u.Src, u.Dst, id, rcode, strings.Join(as, " ")))
+	ttl := ""
+	if len(addrs) > 0 {
+		ttl = fmt.Sprintf(" ttl=%d", addrs[0].TTL)
+	}
+	w.mu.Lock()
+	w.raw = append(w.raw, append([]byte(nil), u.Payload...))
+	w.mu.Unlock()
+	w.add(fmt.Sprintf("answer %s %s->%s id=%d rcode=%d [%s]%s", q.Name, u.Src, u.Dst, id, rcode, strings.Join(as, " "), ttl))
 	return nil
 }
 
@@ -195,6 +203,12 @@ func (c *clock) Add(d time.Duration) {
 
 func newRig(t *testing.T, auto bool, ruleLines ...string) *rig {
 	t.Helper()
+	return newRigWith(t, auto, nil, ruleLines...)
+}
+
+// newRigWith is newRig with mut changing the desk's options first.
+func newRigWith(t *testing.T, auto bool, mut func(*Options), ruleLines ...string) *rig {
+	t.Helper()
 	direct, err := NewSet([]string{"198.18.0.0/15"})
 	if err != nil {
 		t.Fatal(err)
@@ -211,7 +225,7 @@ func newRig(t *testing.T, auto bool, ruleLines ...string) *rig {
 		clock: &clock{now: time.Unix(1_000_000, 0)},
 		done:  make(chan struct{}),
 	}
-	r.desk = New(Options{
+	opt := Options{
 		Rules:    rules(t, "", ruleLines...),
 		Direct:   direct,
 		Skip:     func(a netip.Addr) bool { return a == resolver.Addr() },
@@ -224,7 +238,11 @@ func newRig(t *testing.T, auto bool, ruleLines ...string) *rig {
 		Routes:   r.world,
 		ToApp:    r.world.toApp,
 		Now:      r.clock.Now,
-	})
+	}
+	if mut != nil {
+		mut(&opt)
+	}
+	r.desk = New(opt)
 	ctx, cancel := context.WithCancel(context.Background())
 	r.cancel = cancel
 	go func() { r.desk.Run(ctx); close(r.done) }()

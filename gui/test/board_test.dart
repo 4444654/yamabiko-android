@@ -12,9 +12,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:yamabiko_gui/core.dart';
+import 'package:yamabiko_gui/l10n.dart';
 import 'package:yamabiko_gui/main.dart';
 import 'package:yamabiko_gui/rail.dart';
 import 'package:yamabiko_gui/theme.dart';
+import 'package:yamabiko_gui/windowbar.dart';
 
 // Set with --dart-define=PREVIEW=<directory> to write pictures of the panel
 // there; the tests that draw them are skipped otherwise.
@@ -459,11 +461,15 @@ void main() {
       ]);
       await load('MaterialIcons', ['$fonts/MaterialIcons-Regular.otf']);
       await load('Noto Sans JP', [r'C:\Windows\Fonts\NotoSansJP-VF.ttf']);
+      await load('Noto Sans SC', [r'C:\Windows\Fonts\NotoSansSC-VF.ttf']);
       await load('Consolas', [r'C:\Windows\Fonts\consola.ttf']);
     });
 
     Future<void> picture(WidgetTester tester, String name, Look l,
-        {int tab = 0, Size size = const Size(1180, 860)}) async {
+        {int tab = 0,
+        Size size = const Size(1180, 860),
+        WindowControls? window,
+        Future<void> Function(WidgetTester)? then}) async {
       bigWindow(tester, size);
       var polls = 0;
       var down = 3 * 1024 * 1024 * 1024, up = 12 * 1024 * 1024;
@@ -500,6 +506,27 @@ void main() {
                 headers: {'content-type': 'application/json; charset=utf-8'});
           case '/nodes':
             return http.Response(jsonEncode(nodesJson), 200);
+          case '/socks/keys':
+            const key =
+                'yb_0123456789ABCDEFGHJKMNPQRSTVWXYZ0123456789ABCDEFGHJKMNPQRS';
+            return http.Response(
+                jsonEncode({
+                  'listen': '0.0.0.0:1080',
+                  'keys': [
+                    for (final n in ['laptop', 'phone', 'tv'])
+                      {
+                        'name': n,
+                        'links': [
+                          'socks5://$n:$key@192.168.1.20:1080',
+                          'http://$n:$key@192.168.1.20:1080'
+                        ]
+                      }
+                  ]
+                }),
+                200);
+          case '/socks/qr':
+            return http.Response.bytes(
+                File('test/qr-sample.png').readAsBytesSync(), 200);
           case '/connections':
             return http.Response(
                 jsonEncode([
@@ -560,7 +587,7 @@ void main() {
           child: MaterialApp(
               debugShowCheckedModeBanner: false,
               theme: buildTheme(l),
-              home: HomeShell(api: api, now: () => at))));
+              home: HomeShell(api: api, now: () => at, window: window))));
       await tester.pump();
       // Pictures are decoded off the test's clock: have the logo ready.
       await tester.runAsync(() => precacheImage(
@@ -578,6 +605,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
       }
+      if (then != null) await then(tester);
       await tester.runAsync(() async {
         final boundary =
             key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
@@ -598,6 +626,18 @@ void main() {
             size: const Size(1180, 1240)));
     testWidgets('service, by night',
         (t) => picture(t, 'service-night', const Look(0, true)));
+    // The panel as its own title bar, in Chinese.
+    testWidgets('service, without a title bar of the system\'s', (t) async {
+      lang.value = Lang.zh;
+      addTearDown(() => lang.value = Lang.en);
+      await picture(t, 'service-own-titlebar', const Look(0, false),
+          window: WindowControls(
+              minimize: () {},
+              toggleMaximize: () {},
+              close: () {},
+              startDrag: () {},
+              maximized: ValueNotifier<bool>(false)));
+    });
     testWidgets('service, another line',
         (t) => picture(t, 'service-tsubasa', const Look(1, false)));
     testWidgets(
@@ -609,8 +649,27 @@ void main() {
     testWidgets('connections',
         (t) => picture(t, 'connections', const Look(0, false), tab: 3));
     testWidgets('log', (t) => picture(t, 'log', const Look(0, false), tab: 4));
+    // The devices page, with one key's card open on its code.
+    Future<void> openPhone(WidgetTester t) async {
+      await t.tap(find.text('phone'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      final code = t.widget<Image>(find.byKey(const ValueKey('device-code')));
+      await t.runAsync(() => precacheImage(
+          code.image, t.element(find.byKey(const ValueKey('device-code')))));
+      await t.pump(const Duration(milliseconds: 60));
+    }
+
+    testWidgets(
+        'devices',
+        (t) => picture(t, 'devices', const Look(0, false),
+            tab: 5, then: openPhone));
+    testWidgets(
+        'devices, by night',
+        (t) => picture(t, 'devices-night', const Look(0, true),
+            tab: 5, then: openPhone));
     testWidgets('settings',
-        (t) => picture(t, 'settings', const Look(0, false), tab: 5));
+        (t) => picture(t, 'settings', const Look(0, false), tab: 6));
   },
       skip: previewDir.isEmpty
           ? 'pass --dart-define=PREVIEW=<directory> to draw them'

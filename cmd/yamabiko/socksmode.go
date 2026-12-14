@@ -42,6 +42,44 @@ func (a *originatorApp) ReadPacket() ([]byte, error) {
 func (a *originatorApp) WritePacket(p []byte) error { a.ns.Inject(p); return nil }
 func (a *originatorApp) Close() error               { return nil }
 
+// streamOpener is a transport that carries streams (relay.Client over UDP).
+type streamOpener interface {
+	StreamsAvailable() bool
+	OpenStream(addr string) (net.Conn, error)
+}
+
+// streamDialer sends a proxied TCP connection as a stream when the session
+// carries them -- the exit opens the connection, and the long way is the
+// stream layer's, repaired by retransmission -- and through the netstack,
+// TCP inside the tunnel, when it does not.
+type streamDialer struct {
+	streams  streamOpener
+	udp      datagramOpener // nil: UDP goes as packets (streams.udp = false, the default)
+	fallback socks.Dialer
+}
+
+func (d streamDialer) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	if d.udp != nil && (network == "udp" || network == "udp4" || network == "udp6") && d.udp.DatagramsAvailable() {
+		f, err := d.udp.OpenUDP(addr)
+		if err == nil {
+			return &datagramConn{f: f, remote: addr}, nil
+		}
+		if !errors.Is(err, relay.ErrNoStreams) {
+			return nil, err
+		}
+	}
+	if d.streams != nil && (network == "tcp" || network == "tcp4" || network == "tcp6") && d.streams.StreamsAvailable() {
+		c, err := d.streams.OpenStream(addr)
+		if err == nil {
+			return c, nil
+		}
+		if !errors.Is(err, relay.ErrNoStreams) {
+			return nil, err
+		}
+	}
+	return d.fallback.DialContext(ctx, network, addr)
+}
+
 // runSocksMode runs yamabiko as a local SOCKS5/HTTP proxy with NO TUN (no admin
 // needed): a gVisor netstack originates each proxied connection's IP packets out
 // over the tsubasa tunnel, and the SOCKS/HTTP inbound feeds it. v1 uses the
@@ -135,8 +173,28 @@ func runSocksMode(doc *conf.Doc, cfg relay.Config, addrs []*net.UDPAddr, exitNam
 	}
 	defer ln.Close()
 	socksDone := make(chan error, 1)
-	go func() { socksDone <- socks.NewServer(ln, ns).Run(ctx) }()
-	log.Printf("yamabiko: SOCKS5/HTTP inbound on %s -> tsubasa exit %s (system-proxy mode, no TUN)", socksAddr, addrs[0])
+	dialer := streamDialer{fallback: ns}
+	if do, ok := client.(datagramOpener); ok && doc.Bool("streams.udp", false) {
+		dialer.udp = do // SOCKS5 UDP as datagrams on streams, when the config says so
+	}
+	if so, ok := client.(streamOpener); ok && doc.Bool("streams.tcp", true) {
+		dialer.streams = so
+		if so.StreamsAvailable() {
+			log.Printf("yamabiko: the exit takes streams: proxied TCP ends here and the exit opens the connection")
+		}
+	}
+	access, err := socksAccess(doc)
+	if err != nil {
+		return err
+	}
+	access.Logf = log.Printf
+	inbound := socks.NewServer(ln, dialer)
+	if err := inbound.SetAccess(access); err != nil {
+		return err
+	}
+	go func() { socksDone <- inbound.Run(ctx) }()
+	go watchSocksAccess(ctx, cfgPath, inbound, socksAddr)
+	log.Printf("yamabiko: SOCKS5/HTTP inbound on %s -> tsubasa exit %s (system-proxy mode, no TUN); serves %s", socksAddr, addrs[0], describeSocksAccess(socksAddr, access))
 
 	if addr := strings.TrimSpace(doc.Str("metrics", "")); addr != "" {
 		stopMetrics, err := metrics.Serve(addr, client.Stats, client.Hops)

@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'l10n.dart';
 import 'rail.dart';
 import 'theme.dart';
 
@@ -137,14 +138,17 @@ class _LogsViewState extends State<LogsView> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(28, 0, 28, 20),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        BarHeading('Log',
+        BarHeading(tr('Log'),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
               Text(
                   _error != null
-                      ? 'no contact'
+                      ? tr('no contact')
                       : (shown.length == _lines.length
-                          ? '${_lines.length} ${_lines.length == 1 ? 'line' : 'lines'}'
-                          : '${shown.length} of ${_lines.length} lines'),
+                          ? (_lines.length == 1
+                              ? tr('1 line')
+                              : tr('{n} lines', {'n': _lines.length}))
+                          : tr('{shown} of {n} lines',
+                              {'shown': shown.length, 'n': _lines.length})),
                   key: const ValueKey('log-count'),
                   style: TextStyle(
                       fontSize: 12,
@@ -159,19 +163,19 @@ class _LogsViewState extends State<LogsView> {
                   controller: _filter,
                   onChanged: (_) => setState(() {}),
                   style: const TextStyle(fontSize: 13),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                       isDense: true,
-                      prefixIcon: Icon(Icons.search, size: 16),
+                      prefixIcon: const Icon(Icons.search, size: 16),
                       prefixIconConstraints:
-                          BoxConstraints(minWidth: 32, minHeight: 0),
-                      hintText: 'Find in the log',
-                      contentPadding:
-                          EdgeInsets.symmetric(horizontal: 8, vertical: 8)),
+                          const BoxConstraints(minWidth: 32, minHeight: 0),
+                      hintText: tr('Find in the log'),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 8)),
                 ),
               ),
               const SizedBox(width: 8),
               FilterChip(
-                label: const Text('Follow'),
+                label: Text(tr('Follow')),
                 selected: _follow,
                 onSelected: (v) {
                   setState(() => _follow = v);
@@ -180,7 +184,7 @@ class _LogsViewState extends State<LogsView> {
               ),
               const SizedBox(width: 4),
               IconButton(
-                tooltip: 'Copy what is shown',
+                tooltip: tr('Copy what is shown'),
                 icon: const Icon(Icons.copy_all_outlined, size: 20),
                 onPressed: shown.isEmpty
                     ? null
@@ -200,9 +204,9 @@ class _LogsViewState extends State<LogsView> {
                     child: Text(
                         _lines.isEmpty
                             ? (_error != null
-                                ? 'yamabiko does not answer'
-                                : 'nothing logged yet')
-                            : 'no line has that in it',
+                                ? tr('yamabiko does not answer')
+                                : tr('nothing logged yet'))
+                            : tr('no line has that in it'),
                         style: TextStyle(color: context.inkSoft)))
                 : NotificationListener<UserScrollNotification>(
                     // Scrolling back to read stops the page following the end.

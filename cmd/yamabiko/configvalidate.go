@@ -28,9 +28,11 @@ func validateYamabikoDoc(d *conf.Doc) error {
 		"apps.direct": true, "apps.smart": true, "apps.proxy": true,
 		"subscription.nodes": true,
 		"names.domestic":     true, "names.probe": true,
+		"socks.allow": true, "socks.no-key": true,
+		"gateway.lan": true,
 	}
 	for _, key := range d.Keys() {
-		if !knownKeys[key] {
+		if !knownKeys[key] && !strings.HasPrefix(key, socksKeysTable) {
 			return fmt.Errorf("unknown config key %q", key)
 		}
 		if d.IsArray(key) && !arrayKeys[key] {
@@ -80,6 +82,7 @@ func validateYamabikoDoc(d *conf.Doc) error {
 		"calibrate", "pmtu", "verbose", "tcp-insecure", "reorder",
 		"fec.enabled", "fec.harq", "cc.enabled", "cc.compete", "obfs.enabled",
 		"route.china-direct", "apps.enabled", "names.enabled", "names.auto", "names.remember",
+		"streams.tcp", "streams.udp", "gateway.enabled",
 	} {
 		if _, err := docBool(d, key); err != nil {
 			return err
@@ -154,10 +157,19 @@ func validateYamabikoDoc(d *conf.Doc) error {
 	}
 	for _, key := range []string{"control", "metrics", "socks-listen"} {
 		if addr := strings.TrimSpace(d.Str(key, "")); addr != "" {
-			if err := validateListenAddress(addr, key == "socks-listen"); err != nil {
+			if err := validateListenAddress(addr, false); err != nil {
 				return fmt.Errorf("%s: %w", key, err)
 			}
 		}
+	}
+	if err := validateSocksAccess(d); err != nil {
+		return err
+	}
+	if _, err := prefixList(d, "gateway.lan"); err != nil {
+		return err
+	}
+	if d.Bool("gateway.enabled", false) && strings.TrimSpace(d.Str("socks-listen", "")) != "" {
+		return fmt.Errorf("gateway.enabled needs the network adapter (tun-addr), not socks-listen")
 	}
 	p := approute.NewPolicy(d.Strs("apps.direct"), d.Strs("apps.smart"), d.Strs("apps.proxy"))
 	addrRules, nameRuleLines := splitRules(d.Strs("route.rules"))

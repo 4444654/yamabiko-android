@@ -18,17 +18,18 @@ active = "tokyo"   # which exit to start on
 # (b) nodes — structured per-node share-links; each carries its OWN
 #     server/password/transport/obfs/sni (so a subscription with heterogeneous
 #     nodes works). Takes precedence over exits. `active` selects one by #name;
-#     yamabiko connects through that one, and moving to another is a restart.
+#     yamabiko starts on that one. With the adapter (tun-addr), moving to
+#     another needs no restart: connections under way finish on the old node.
 #     Fetch a subscription via the GUI or:  POST /subscription?url=...
 #     It is remembered in a [subscription] table the control plane writes, so
 #     fetching again replaces what it gave before and keeps nodes added by hand.
-# nodes = ["tsubasa://pw1@tokyo.example:443?transport=tcp&obfs=tls&sni=www.bing.com#Tokyo-TCP", "tsubasa://pw2@osaka.example:15300#Osaka-UDP"]
+# nodes = ["tsubasa://pw1@tokyo.example:443?transport=tcp&obfs=tls&sni=www.example.com#Tokyo-TCP", "tsubasa://pw2@osaka.example:15300#Osaka-UDP"]
 
-# ── Transport (UDP default; TCP/TLS is the fallback when UDP is blocked) ──────
+# ── Transport (UDP default; TCP/TLS where UDP does not get through) ─────────
 transport    = "udp"        # udp | tcp | auto | faketcp | faketcp-auto
                             # auto: try UDP, fall back to TCP stream
-                            # faketcp-auto: start UDP, switch to fake-TCP if UDP is scrubbed
-# tcp-sni    = "www.bing.com"  # TLS SNI for transport=tcp (wraps the stream in TLS)
+                            # faketcp-auto: start UDP, switch to fake-TCP if UDP stops getting through
+# tcp-sni    = "www.example.com"  # TLS SNI for transport=tcp (wraps the stream in TLS)
 # tcp-insecure = false          # skip cert verification (self-signed fallback server)
 
 # ── TUN interface (TUN mode) ─────────────────────────────────────────────────
@@ -80,7 +81,7 @@ prefix  = "tls"             # none | tls   (tls begins each datagram like a TLS 
 
 # ── Routing ──────────────────────────────────────────────────────────────────
 [route]
-china-direct = true                       # keep China IPs off the tunnel
+china-direct = true                       # keep domestic addresses (the built-in list: mainland China) off the tunnel
 direct       = ["192.168.0.0/16"]         # extra CIDRs to keep direct
 # Rules about addresses: cidr,RANGE,direct|smart|proxy.
 # Rules about names: suffix|domain|keyword|list,VALUE,direct|proxy|block.
@@ -100,7 +101,7 @@ ipv6 = "block"
 # ── Names (adapter mode) ─────────────────────────────────────────────────────
 # yamabiko reads the DNS questions on its adapter and sends each name the way
 # its rule says; a name no rule names is sorted by a probe through the tunnel
-# that asks what a client in China would be told. Answers are real: no address
+# that asks what a client on a domestic network would be told. Answers are real: no address
 # is made up.
 [names]
 enabled  = true
@@ -108,13 +109,38 @@ auto     = true                            # sort names no rule names
 remember = true                            # keep what probes found across restarts, encrypted for this user
 domestic = ["223.5.5.5", "119.29.29.29"]   # asked outside the tunnel, for names that go direct
 probe    = ["8.8.8.8", "8.8.4.4"]          # asked through the tunnel; must honour the client-subnet option
-subnet   = "101.80.0.0/24"                 # the network in China a probe asks for (/16 to /24)
+subnet   = "101.80.0.0/24"                 # the domestic network a probe asks for (/16 to /24)
+serve-stale = "1h"                         # answers through the tunnel are kept and given again, up to this long past their TTL while renewed; "0s" keeps none
+
+# ── Gateway for the devices at home (Linux, adapter mode) ────────────────────
+# A device that takes this machine as its gateway -- a TV, a console, anything
+# that cannot be given a proxy -- is carried as this machine's own traffic is:
+# into the tunnel, or out directly where the routes say so. Its DNS, sent to
+# this machine or to any server, goes to the first of `dns` through the tunnel,
+# where the names desk sorts it. Set the device's gateway (and DNS server) to
+# this machine's address on the LAN, by hand or in the router's DHCP.
+# [gateway]
+# enabled = true
+# lan = ["192.168.1.0/24"]   # by default the private networks this machine is on
+
+# ── Streams ──────────────────────────────────────────────────────────────────
+# When the exit takes streams (tsubasa-tun -streams), TCP connections end here
+# and the exit opens its own, the long way carried by the stream layer. false
+# keeps them as packets through the tunnel, as before.
+# udp = true sends UDP flows as datagrams on streams instead of packets (DNS
+# stays in the tunnel). It is off by default: datagrams on streams are sent
+# once, while the tunnel's FEC and HARQ recover lost packets -- on an emulated
+# path losing 7.5% each way, 14-18% of echoed datagrams were lost on streams
+# and none in the tunnel.
+[streams]
+tcp = true
+udp = false
 
 [apps]
 enabled   = false           # turn the per-flow router on
-smart-dns = "1.1.1.1"       # overseas resolver the 'smart' bucket is steered to
+smart-dns = "1.1.1.1"       # resolver beyond the tunnel that the 'smart' bucket is steered to
 direct    = ["cs2.exe"]     # bypass the tunnel, out the physical NIC
-smart     = ["chrome.exe"]  # tunnel, but resolve via the overseas DNS
+smart     = ["chrome.exe"]  # tunnel, and resolve via smart-dns
 proxy     = ["firefox.exe"] # fully tunnelled (also the default for unlisted apps)
 
 # ── System-proxy (SOCKS) mode — NO TUN, no admin ─────────────────────────────
@@ -122,3 +148,19 @@ proxy     = ["firefox.exe"] # fully tunnelled (also the default for unlisted app
 # instead of a TUN. Mutually exclusive with TUN mode; tun-addr may be omitted
 # (the internal userspace stack defaults to 10.9.0.2/24).
 # socks-listen = "127.0.0.1:1080"
+#
+# To serve other devices at home (a headless box as the household's proxy),
+# listen where they can reach it, e.g. "0.0.0.0:1080". It then serves this
+# machine and the private networks it is on (10/8, 172.16/12, 192.168/16,
+# fc00::/7, link-local) -- never addresses beyond them, whatever a client
+# sends, so a port forwarded by mistake does not make it an open proxy.
+# Without keys, those devices need none. With keys, every device but this
+# machine gives one as its proxy password (any user name):
+#   yamabiko -config yamabiko.toml -new-key phone
+# makes one, adds it below and prints socks5:// and http:// links for the
+# device's proxy app. A key is 256 random bits; revoke one by deleting its line.
+# [socks]
+# allow  = ["100.64.0.0/10"]   # networks beside the private ones (beyond them, keys are required)
+# no-key = ["192.168.1.50"]    # devices that cannot give a key: a TV, a console
+# [socks-keys]
+# phone = "yb_..."

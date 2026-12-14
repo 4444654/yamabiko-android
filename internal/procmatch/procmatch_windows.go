@@ -38,6 +38,10 @@ type winMatcher struct {
 	gate     refreshGate        // bounds re-reads on a miss
 }
 
+// Supported reports whether this system has a way to tell which process a
+// connection belongs to.
+func Supported() bool { return true }
+
 // New returns a Windows matcher backed by the OS TCP/UDP connection tables.
 func New() Matcher {
 	return &winMatcher{byKey: map[uint32][]int{}, exeCache: map[uint32]Process{}}
