@@ -39,8 +39,11 @@ jobs:
           for os in linux windows darwin freebsd; do
             GOOS=$os CGO_ENABLED=0 go vet ./...
           done
+          # Built for this machine first: under GOOS, "go run" builds the
+          # checker itself for the other system and cannot start it.
+          go install honnef.co/go/tools/cmd/staticcheck@2026.2.2
           for os in linux windows freebsd; do
-            GOOS=$os CGO_ENABLED=0 go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...
+            GOOS=$os CGO_ENABLED=0 "$(go env GOPATH)/bin/staticcheck" ./...
           done
       - name: release targets build
         run: |
