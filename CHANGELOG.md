@@ -5,6 +5,13 @@ the server it connects to need in common is not a release number but the
 tsubasa **wire protocol version** they settle on in the handshake;
 `yamabiko -version` prints both.
 
+## 1.0.0-rc.2.1 — 2026-12-15
+
+rc.2 built against tsubasa 1.0.0-rc.2.1, whose streams no longer stand still
+on a path losing a fifth of its packets (see tsubasa's changelog): yamabiko
+sends uploads through the same code. Nothing else changes; a server of any
+release candidate works with it.
+
 ## 1.0.0-rc.2 — 2026-12-14
 
 The second release candidate. It needs tsubasa 1.0.0-rc.2 to build; a server
