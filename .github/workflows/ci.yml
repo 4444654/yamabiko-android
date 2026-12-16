@@ -87,6 +87,10 @@ jobs:
           "$(go env GOPATH)/bin/gomobile" init
           "$(go env GOPATH)/bin/gomobile" bind -target=ios -iosversion=15.0 -o Yamabiko.xcframework ./mobile
           du -sh Yamabiko.xcframework
+          # go get has moved this checkout's go.mod to the versions x/mobile
+          # asks for, and go.sum has no sums for them: what is built after
+          # this step is built from the two files as committed.
+          git checkout -- go.mod go.sum
       - uses: actions/upload-artifact@v4
         with:
           name: Yamabiko.xcframework
