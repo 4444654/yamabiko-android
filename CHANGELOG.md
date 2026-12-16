@@ -49,6 +49,15 @@ server of any release candidate works with it.
 
 - **A warning at start** for a UDP or fake-TCP node used without `obfs`.
 
+### Added after the tag
+
+- **macOS.** The adapter mode runs on macOS (tsubasa's new adapter there: a
+  utun, FreeBSD's routes, resolvers set with `networksetup`), tested on a
+  Mac end to end against an exit on the same machine; the README's limits
+  say what was run and what was not. The release's macOS archives are
+  built from the commit that has it. `go install` of the tag
+  `v1.0.0-rc.2.5` builds the proxy mode alone on a Mac.
+
 ## 1.0.0-rc.2.1 — 2026-12-15
 
 rc.2 built against tsubasa 1.0.0-rc.2.1, whose streams no longer stand still

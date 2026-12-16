@@ -14,7 +14,8 @@ traffic, or only the applications you choose, through a
 [tsubasa](https://github.com/AFK-in-RL/tsubasa) tunnel to a server you run,
 and decides for each connection whether it goes through the tunnel or straight
 out: by address, by application, and by name. It runs on Windows and Linux,
-and with less on FreeBSD (see *Limits*), as one program with one config
+and with less on FreeBSD and macOS (see *Limits*), as one program with one
+config
 file, and comes with a desktop panel.
 
 tsubasa is what keeps the tunnel usable on a bad path: it rebuilds lost
@@ -317,14 +318,19 @@ on that lane left by the new one.
   runs again or `resolvconf -d yamabiko0` is given.
 - **Lanes are tried on Linux.** The run above had the adapter on Linux; on
   Windows the same code has its tests and has not been run against servers.
-- **The adapter on macOS is new, and no release carries a macOS build yet.**
-  It is a utun, which the system names; the routes are made as on FreeBSD,
-  and the resolvers of every network service that is on are set with
-  `networksetup` and put back on exit. So far it has run on a Mac in CI
-  alone, as root: the device, its address, a split tunnel's routes and the
-  resolvers, made and taken out again. There is no gateway and no routing
-  by application there. The proxy mode (`socks-listen`) runs on a Mac as it
-  does elsewhere.
+- **macOS has the adapter and the proxy, not the rest, and the adapter is
+  new.** It is a utun, which the system names; the routes are made as on
+  FreeBSD, and the resolvers of every network service that is on are set
+  with `networksetup` and put back on exit. Run on a Mac in CI, as root:
+  the device, its address, a split tunnel's routes, the IPv6 sink and the
+  resolvers, made and taken out; and yamabiko end to end against an exit on
+  the same machine -- a UDP packet through the adapter and its echo back,
+  every route and the interface gone on exit, the routes a killed run left
+  taken out by the next. Not run there: TCP through the adapter (with both
+  ends on one machine it would loop), and anything by hand. There is no
+  gateway and no routing by application. The macOS archives of
+  1.0.0-rc.2.5 were added after its tag, from the commit that has the
+  adapter; `go install` of that tag builds the proxy mode alone on a Mac.
 - **iOS is a preview; Android is not there.** On iOS there is the proxy
   alone, in a trial application to sign and install yourself (`mobile/`, and
   its README): no adapter, so what is pointed at the proxy goes through the
