@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-// Command trialexit is an exit for trying the trial application against: a
-// tunnel server that takes streams, with no adapter and no privileges, and a
-// page behind it to fetch. CI runs it beside the iOS simulator; it serves as
-// well for a first try on a desk, with a phone on the same network.
+// Command trialexit is an exit for trying a client against: a tunnel server
+// that takes streams, with no adapter and no privileges, a page behind it to
+// fetch, and an echo of the UDP packets a client's adapter sends it. CI runs
+// it beside the iOS simulator and under a client on macOS; it serves as well
+// for a first try on a desk, with a phone on the same network.
 //
 //	trialexit -listen :15300 -password 'only for this test'
 //
@@ -60,12 +61,15 @@ func main() {
 	if err != nil {
 		log.Fatalf("trialexit: %v", err)
 	}
-	// What is not a stream would go to this socket, which reads nothing: the
-	// trial application sends streams only.
+	// What is not a stream is a packet from a client's adapter, and comes to
+	// this socket: a UDP packet is sent back as it came, its addresses and
+	// ports changed about, so that a test can see a packet go through an
+	// adapter and return.
 	sink, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		log.Fatalf("trialexit: %v", err)
 	}
+	go echo(sink)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	fmt.Printf("exit %s\npage http://%s/ (%d bytes)\n", conn.LocalAddr(), site.Addr(), len(page))
@@ -74,6 +78,34 @@ func main() {
 	})
 	if err := srv.Run(ctx); err != nil && ctx.Err() == nil {
 		log.Fatalf("trialexit: %v", err)
+	}
+}
+
+// echo answers every IPv4 UDP packet with itself, from the address and port
+// it was for. The header's checksum is over the same words in another order
+// and stands; the UDP checksum is left out, as IPv4 allows.
+func echo(sink *net.UDPConn) {
+	buf := make([]byte, 65536)
+	for {
+		n, from, err := sink.ReadFromUDP(buf)
+		if err != nil {
+			return
+		}
+		p := buf[:n]
+		if n < 28 || p[0]>>4 != 4 || p[9] != 17 {
+			continue
+		}
+		h := int(p[0]&0x0f) * 4
+		if n < h+8 {
+			continue
+		}
+		var src [4]byte
+		copy(src[:], p[12:16])
+		copy(p[12:16], p[16:20])
+		copy(p[16:20], src[:])
+		p[h], p[h+1], p[h+2], p[h+3] = p[h+2], p[h+3], p[h], p[h+1]
+		p[h+6], p[h+7] = 0, 0
+		_, _ = sink.WriteToUDP(p, from)
 	}
 }
 

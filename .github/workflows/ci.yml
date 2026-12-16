@@ -23,6 +23,17 @@ jobs:
       - run: go build ./...
       - run: go vet ./...
       - run: go test -count=1 ./...
+      # The adapter on macOS, on the system itself: the utun device, the
+      # address and the routes, the resolvers. These tests need root and are
+      # passed over without it; built as the runner, run as root.
+      - name: the adapter on macOS, as root
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          for pkg in $(go list ./... | grep -E '/(tun|netcfg)$' || true); do
+            go test -c -o "$RUNNER_TEMP/adapter.test" "$pkg"
+            sudo "$RUNNER_TEMP/adapter.test" -test.v -test.count=1 -test.run 'Utun|OnMacOS'
+          done
       - name: race detector
         shell: bash
         run: |
@@ -180,3 +191,13 @@ jobs:
           connect=$(curl -s --max-time 30 --proxytunnel --proxy http://127.0.0.1:15311 "$PAGE" | wc -c | tr -d ' ')
           echo "through SOCKS5: $socks bytes; through CONNECT: $connect bytes"
           test "$socks" = 262144 && test "$connect" = 262144
+      # The adapter mode on the same Mac, end to end: the client as root
+      # with its utun, the test exit beside it, one documentation network
+      # through the tunnel and a UDP packet there and back.
+      - name: yamabiko's adapter mode on macOS, end to end
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/mac"
+          go build -o "$RUNNER_TEMP/mac/yamabiko" ./cmd/yamabiko
+          go build -o "$RUNNER_TEMP/mac/trialexit" ./mobile/trial/tool/trialexit
+          sudo sh tools/macos/e2e-yamabiko.sh "$RUNNER_TEMP/mac"
