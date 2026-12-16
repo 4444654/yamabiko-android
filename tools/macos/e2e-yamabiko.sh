@@ -42,7 +42,9 @@ up() {
 	grep -q "split tunnel up" "$T/cli.log" || fail "no split tunnel${1:+ ($1)}"
 }
 by() { route -n get "$1" 2>/dev/null | awk '$1 == "interface:" { print $2 }'; }
-kept() { netstat -rn -f inet | grep -q '^203\.0\.112/24'; }
+# One of the networks kept off the tunnel has its own route (a /24), where
+# without one its addresses go by the default route.
+kept() { route -n get 203.0.112.9 2>/dev/null | grep -q 'mask: 255.255.255.0'; }
 
 up
 tun=$(grep -o 'utun[0-9]*' "$T/cli.log" | head -1)
