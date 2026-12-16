@@ -344,6 +344,11 @@ yamabiko imports tsubasa's packages; what the two ends speak is tsubasa's
 wire protocol, specified in that repository's `PROTOCOL.md`. `yamabiko
 -version` prints the version of the build and of the protocol it speaks.
 
+## Community
+
+- A group, for questions and talk: <https://t.me/tsubasahub>
+- A channel, for releases and notices: <https://t.me/tsubasafly>
+
 ## License
 
 The [PolyForm Noncommercial License 1.0.0](LICENSE)

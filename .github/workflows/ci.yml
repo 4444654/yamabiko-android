@@ -91,9 +91,13 @@ jobs:
         with:
           name: Yamabiko.xcframework
           path: Yamabiko.xcframework
+      # The Flutter the trial application was written and tested with: a
+      # later one may hold what it uses to be deprecated, and the analysis
+      # fails on that.
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.47.1
       - name: the trial application, analysed and tested
         working-directory: mobile/trial
         run: |
