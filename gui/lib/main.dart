@@ -177,6 +177,19 @@ class Api {
     return Status.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
+  /// Sets [lane] to the node [exit], without a restart: its new connections
+  /// go there once the node answers, and nothing changes if it does not.
+  Future<Status> switchLane(String lane, String exit) async {
+    final r = await _client
+        .post(Uri.parse('$base/switch?exit=${Uri.encodeQueryComponent(exit)}'
+            '&lane=${Uri.encodeQueryComponent(lane)}'))
+        .timeout(const Duration(seconds: 35));
+    if (r.statusCode != 200) {
+      throw r.body.trim().isEmpty ? 'HTTP ${r.statusCode}' : r.body.trim();
+    }
+    return Status.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
   /// Records [name], a node in the configuration that the running yamabiko
   /// cannot move to, as the one it starts on. Returns what the core said.
   Future<String> startOn(String name) async {
@@ -504,8 +517,14 @@ class Status {
 
   /// What the move that answered with this status did (POST /switch).
   final Map<String, dynamic>? moved;
+
+  /// The lanes of the configuration, each set to a node of its own.
+  final List<Lane> lanes;
   Status(this.active, this.exits, this.stats, this.hops,
-      [this.tracks = const [], this.finishing = const {}, this.moved]);
+      [this.tracks = const [],
+      this.finishing = const {},
+      this.moved,
+      this.lanes = const []]);
 
   /// The application's bytes through the tunnel since the core started.
   int get bytesUp => _i(stats['bytes_up']);
@@ -530,6 +549,9 @@ class Status {
             f['name'] as String: (f['connections'] as num?)?.toInt() ?? 0,
       },
       (j['moved'] as Map?)?.cast<String, dynamic>(),
+      ((j['lanes'] as List?) ?? const [])
+          .map((e) => Lane.fromJson((e as Map).cast<String, dynamic>()))
+          .toList(),
     );
   }
 }
@@ -584,6 +606,7 @@ class _HomeShellState extends State<HomeShell>
   String? _error;
   bool _switching = false;
   String? _pending; // exit we are switching TO (drives the chip spinner)
+  String? _laneBusy; // the lane being set to another node
   Timer? _timer;
   bool _polling = false;
   // What the last check of every exit found, by exit as the core names it.
@@ -892,6 +915,32 @@ class _HomeShellState extends State<HomeShell>
     }
   }
 
+  /// Sets a lane to another node.
+  Future<void> _setLane(String lane, String exit) async {
+    if (_laneBusy != null) return;
+    setState(() => _laneBusy = lane);
+    try {
+      final s = await _api.switchLane(lane, exit);
+      if (mounted) {
+        setState(() => _status = s);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text(tr('Lane {lane} is now at {name}.',
+                {'lane': lane, 'name': exit}))));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text('$e'.startsWith('could not reach')
+                ? tr('Could not reach {name}: nothing changed.', {'name': exit})
+                : tr('The move failed: {error}', {'error': e}))));
+      }
+    } finally {
+      if (mounted) setState(() => _laneBusy = null);
+    }
+  }
+
   /// Moves to a node the running yamabiko cannot switch to: nodes each have
   /// their own password and transport, so this is recorded and takes a restart.
   Future<void> _startOn(String name) async {
@@ -991,6 +1040,8 @@ class _HomeShellState extends State<HomeShell>
         switching: _switching,
         pending: _pending,
         onSwitch: _switchTo,
+        onLane: _setLane,
+        laneBusy: _laneBusy,
         onRetry: _poll,
         checks: _checks,
         checking: _checking,
@@ -1239,6 +1290,10 @@ class DashboardView extends StatelessWidget {
   final bool switching;
   final String? pending;
   final void Function(String) onSwitch;
+
+  /// Sets a lane to a node; [laneBusy] is the lane being set just now.
+  final void Function(String lane, String exit)? onLane;
+  final String? laneBusy;
   final Future<void> Function() onRetry;
   final Map<String, NodeCheck> checks;
   final bool checking;
@@ -1268,6 +1323,8 @@ class DashboardView extends StatelessWidget {
     required this.switching,
     required this.pending,
     required this.onSwitch,
+    this.onLane,
+    this.laneBusy,
     required this.onRetry,
     this.checks = const {},
     this.checking = false,
@@ -1424,6 +1481,10 @@ class DashboardView extends StatelessWidget {
           secured: s.secured,
           finishing: s.finishing,
         ),
+        if (s.lanes.isNotEmpty) ...[
+          BarHeading(tr('Lanes')),
+          LaneBoard(s.lanes, exits: s.exits, busy: laneBusy, onSet: onLane),
+        ],
         if (s.tracks.isNotEmpty) ...[
           BarHeading(tr('Tracks'),
               trailing: Text(
@@ -1541,6 +1602,7 @@ class _SettingsViewState extends State<SettingsView> {
   final Map<String, TextEditingController> _tc = {};
   final TextEditingController _exits = TextEditingController();
   final TextEditingController _nodes = TextEditingController();
+  final TextEditingController _lanes = TextEditingController();
   final TextEditingController _direct = TextEditingController();
   final TextEditingController _rules = TextEditingController();
   final TextEditingController _raw = TextEditingController();
@@ -1566,6 +1628,7 @@ class _SettingsViewState extends State<SettingsView> {
     }
     _exits.dispose();
     _nodes.dispose();
+    _lanes.dispose();
     _direct.dispose();
     _rules.dispose();
     _raw.dispose();
@@ -1589,6 +1652,10 @@ class _SettingsViewState extends State<SettingsView> {
       }
       _exits.text = ((f['exits'] as List?) ?? const []).join('\n');
       _nodes.text = ((f['nodes'] as List?) ?? const []).join('\n');
+      _lanes.text = [
+        for (final e in ((f['lanes'] as Map?) ?? const {}).entries)
+          '${e.key} = ${e.value}'
+      ].join('\n');
       _direct.text = ((f['direct'] as List?) ?? const []).join('\n');
       _rules.text = ((f['route_rules'] as List?) ?? const []).join('\n');
       setState(() {
@@ -1627,6 +1694,23 @@ class _SettingsViewState extends State<SettingsView> {
       }
       out['exits'] = _lines(_exits);
       out['nodes'] = _lines(_nodes);
+      final lanes = <String, String>{};
+      for (final line in _lines(_lanes)) {
+        final at = line.indexOf('=');
+        final name = at < 0 ? '' : line.substring(0, at).trim();
+        final node =
+            at < 0 ? '' : line.substring(at + 1).trim().replaceAll('"', '');
+        if (name.isEmpty || node.isEmpty) {
+          throw FormatException(
+              tr('"{line}" is not a lane: write name = node', {'line': line}));
+        }
+        lanes[name] = node;
+      }
+      if (lanes.isEmpty) {
+        out.remove('lanes');
+      } else {
+        out['lanes'] = lanes;
+      }
       out['direct'] = _lines(_direct);
       out['route_rules'] = _lines(_rules);
       final note = await widget.api.saveFields(out);
@@ -1935,6 +2019,10 @@ class _SettingsViewState extends State<SettingsView> {
           tr('Nodes (one tsubasa:// URI per line — from the subscription, or '
               'hand-added)')),
       _txt('active', tr('Active exit'), hint: tr('name of the startup exit')),
+      _multi(
+          _lanes,
+          tr('Lanes, one "name = node" per line: a rule that ends in the name '
+              'of a lane goes by its node')),
       _sw('china_direct', tr('Keep China direct'),
           tr('China IPs bypass the tunnel (embedded chnroute)')),
       _multi(_direct, tr('Extra direct CIDRs (one per line)')),

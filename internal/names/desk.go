@@ -13,6 +13,9 @@
 //     would get;
 //   - a name ruled proxy, or foreign, is left alone: the application's own
 //     question goes through the tunnel to the resolver it was sent to;
+//   - a name ruled into a lane is ruled proxy, by that lane's exit: its
+//     question goes there too, and the addresses it is answered with are the
+//     lane's (Lane), so that the connections to them are;
 //   - a name ruled block is answered at once: no such name;
 //   - a name no rule names is, when Auto is on, sorted by asking a resolver
 //     through the tunnel what a client in China would be told. An address in
@@ -86,6 +89,7 @@ type Decision struct {
 	Name    string    `json:"name"`
 	Type    string    `json:"type"`
 	Verdict string    `json:"verdict"`         // direct, proxy, block, domestic, foreign; "" where nothing decided
+	Lane    string    `json:"lane,omitempty"`  // the lane a proxy rule names
 	By      string    `json:"by,omitempty"`    // the rule, or "probe"
 	Asked   string    `json:"asked,omitempty"` // domestic, tunnel
 	Addrs   []string  `json:"addrs,omitempty"`
@@ -96,27 +100,28 @@ type Decision struct {
 
 // Stats counts what the desk has done.
 type Stats struct {
-	Questions    uint64 `json:"questions"`     // DNS questions read
-	Direct       uint64 `json:"direct"`        // ruled direct
-	Proxy        uint64 `json:"proxy"`         // ruled proxy
-	Blocked      uint64 `json:"blocked"`       // ruled block
-	Refused6     uint64 `json:"refused6"`      // AAAA answered with nothing
-	Domestic     uint64 `json:"domestic"`      // sorted domestic by a probe, then or earlier
-	Foreign      uint64 `json:"foreign"`       // sorted foreign
-	BySite       uint64 `json:"by_site"`       // of those, sorted by another name of the same site
-	Rechecked    uint64 `json:"rechecked"`     // domestic answers with no address in China, checked by a probe
-	Corrected    uint64 `json:"corrected"`     // of those, found foreign and asked again through the tunnel
-	Probes       uint64 `json:"probes"`        // probes sent
-	ProbesFailed uint64 `json:"probes_failed"` // probes that got no answer
-	Failed       uint64 `json:"failed"`        // questions the desk could not get answered
-	Cached       uint64 `json:"cached"`        // answered from an answer kept, still holding
-	Stale        uint64 `json:"stale"`         // answered from one kept past its TTL, while renewed
-	Renewed      uint64 `json:"renewed"`       // answers kept anew by a renewing question
-	Conflicts    uint64 `json:"conflicts"`     // a name ruled direct on an address held in the tunnel
-	RoutesTunnel int    `json:"routes_tunnel"`
-	RoutesDirect int    `json:"routes_direct"`
-	RouteErrors  uint64 `json:"route_errors"`
-	Rules        int    `json:"rules"`
+	Questions     uint64 `json:"questions"`      // DNS questions read
+	Direct        uint64 `json:"direct"`         // ruled direct
+	Proxy         uint64 `json:"proxy"`          // ruled proxy
+	Blocked       uint64 `json:"blocked"`        // ruled block
+	Refused6      uint64 `json:"refused6"`       // AAAA answered with nothing
+	Domestic      uint64 `json:"domestic"`       // sorted domestic by a probe, then or earlier
+	Foreign       uint64 `json:"foreign"`        // sorted foreign
+	BySite        uint64 `json:"by_site"`        // of those, sorted by another name of the same site
+	Rechecked     uint64 `json:"rechecked"`      // domestic answers with no address in China, checked by a probe
+	Corrected     uint64 `json:"corrected"`      // of those, found foreign and asked again through the tunnel
+	Probes        uint64 `json:"probes"`         // probes sent
+	ProbesFailed  uint64 `json:"probes_failed"`  // probes that got no answer
+	Failed        uint64 `json:"failed"`         // questions the desk could not get answered
+	Cached        uint64 `json:"cached"`         // answered from an answer kept, still holding
+	Stale         uint64 `json:"stale"`          // answered from one kept past its TTL, while renewed
+	Renewed       uint64 `json:"renewed"`        // answers kept anew by a renewing question
+	Conflicts     uint64 `json:"conflicts"`      // a name ruled direct on an address held in the tunnel
+	LaneConflicts uint64 `json:"lane_conflicts"` // a lane's name on an address another lane's name holds
+	RoutesTunnel  int    `json:"routes_tunnel"`
+	RoutesDirect  int    `json:"routes_direct"`
+	RouteErrors   uint64 `json:"route_errors"`
+	Rules         int    `json:"rules"`
 }
 
 const (
@@ -371,7 +376,7 @@ func (d *Desk) RouteOutbound(pkt []byte) (forward bool) {
 		return false
 	case Proxy:
 		d.count(func(s *Stats) { s.Questions++; s.Proxy++ })
-		return d.onward(u, q, Decision{Verdict: "proxy", By: rule.Text}, now)
+		return d.onward(u, q, Decision{Verdict: "proxy", Lane: rule.Lane, By: rule.Text}, now)
 	}
 	d.mu.Lock()
 	d.stats.Questions++
@@ -504,9 +509,11 @@ func (d *Desk) RouteInbound(pkt []byte) (deliver bool) {
 	rules := d.rules.Load() // under the lock: SetRules changes it there, with the table
 	verdict, rule := rules.Match(q.Name)
 	dec := Decision{Asked: "tunnel"}
+	lane := ""
 	switch verdict {
 	case Proxy:
-		dec.Verdict, dec.By = "proxy", rule.Text
+		dec.Verdict, dec.By, dec.Lane = "proxy", rule.Text, rule.Lane
+		lane = rule.Lane
 	case None:
 		key := holdKey{u.Dst, u.Src, id}
 		if st, ok := d.settled[key]; ok && st.name == q.Name && st.until.After(now) {
@@ -533,6 +540,7 @@ func (d *Desk) RouteInbound(pkt []byte) (deliver bool) {
 		verdict = None
 	}
 	changes := d.table.learn(now, q.Name, verdict, rules.direct > 0, addrs)
+	d.table.place(now, lane, addrs)
 	d.noteLocked(now, q, dec, addrs, changes)
 	d.keepLocked(q, u.Payload, now)
 	if len(changes) == 0 && d.pending == 0 {
@@ -859,9 +867,45 @@ func (d *Desk) Snapshot() Stats {
 	defer d.mu.Unlock()
 	s := d.stats
 	s.Conflicts = d.table.conflicts
+	s.LaneConflicts = d.table.laneConflicts
 	s.RoutesTunnel, s.RoutesDirect = d.table.routes()
 	s.Rules = d.rules.Load().Len()
 	return s
+}
+
+// Lane says which lane a packet on its way into the tunnel goes by; "" is the
+// exit in use. A DNS question goes by the lane of the rule on its name, so
+// that the name is resolved where it will be reached from. Anything else goes
+// by the lane of the name its destination last answered.
+func (d *Desk) Lane(pkt []byte) string {
+	if u, ok := parseUDP4(pkt); ok && u.Dst.Port() == 53 {
+		if _, q, ok := parseQuery(u.Payload); ok && q.Class == classIN {
+			if v, rule := d.rules.Load().Match(q.Name); v == Proxy {
+				return rule.Lane
+			}
+		}
+		return ""
+	}
+	if len(pkt) < 20 || pkt[0]>>4 != 4 {
+		return ""
+	}
+	return d.LaneOf(netip.AddrFrom4([4]byte(pkt[16:20])))
+}
+
+// LaneOf is the lane a connection to addr goes by; "" is the exit in use.
+func (d *Desk) LaneOf(addr netip.Addr) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.table.laneOf(addr.Unmap(), d.opt.Now())
+}
+
+// DropAnswers lets go of the answers kept (cache.go). A lane set to another
+// exit calls it: an answer may differ by where the question is asked from.
+func (d *Desk) DropAnswers() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	clear(d.cache)
+	clear(d.renewals)
 }
 
 // Try says which way name would go and why, without asking anyone: the rule

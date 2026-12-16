@@ -16,12 +16,15 @@ import 'theme.dart';
 /// What became of one name.
 class NameDecision {
   final String name, verdict, by, asked, routed, note;
+
+  /// The lane a rule sends the name by; empty for the exit in use.
+  final String lane;
   final List<String> addrs;
   final int count;
   final DateTime? at;
   const NameDecision(this.name, this.verdict, this.by, this.asked, this.routed,
       this.addrs, this.count, this.at,
-      [this.note = '']);
+      [this.note = '', this.lane = '']);
 
   factory NameDecision.fromJson(Map<String, dynamic> j) => NameDecision(
         '${j['name'] ?? ''}',
@@ -33,6 +36,7 @@ class NameDecision {
         (j['count'] as num?)?.toInt() ?? 0,
         DateTime.tryParse('${j['at'] ?? ''}')?.toLocal(),
         '${j['note'] ?? ''}',
+        '${j['lane'] ?? ''}',
       );
 }
 
@@ -86,7 +90,7 @@ String reason(String verdict, String by) {
 class NameRule {
   String kind; // suffix, domain, keyword, list
   String value;
-  String verdict; // direct, proxy, block
+  String verdict; // direct, proxy, block, or the name of a lane
   NameRule(this.kind, this.value, this.verdict);
 
   static const kinds = ['suffix', 'domain', 'keyword', 'list'];
@@ -212,6 +216,11 @@ class _NamesViewState extends State<NamesView> {
       }
     }
   }
+
+  /// The lanes of the configuration, which a rule may name.
+  List<String> get _lanes => [
+        for (final k in ((_fields?['lanes'] as Map?) ?? const {}).keys) '$k'
+      ]..sort();
 
   Future<void> _ask() async {
     final name = _try.text.trim();
@@ -510,8 +519,11 @@ class _NamesViewState extends State<NamesView> {
             isExpanded: true,
             value: rule.verdict,
             items: [
-              for (final v in NameRule.verdicts)
-                DropdownMenuItem(value: v, child: Text(v))
+              // The verdicts, then the configuration's lanes; and what the
+              // rule says now, whatever it is, so that it can be shown.
+              for (final v in {...NameRule.verdicts, ..._lanes, rule.verdict})
+                DropdownMenuItem(
+                    value: v, child: Text(v, overflow: TextOverflow.ellipsis))
             ],
             onChanged: (v) => setState(() {
               rule.verdict = v ?? rule.verdict;
@@ -551,8 +563,10 @@ class _NamesViewState extends State<NamesView> {
               color: color.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(6),
               border: Border.all(color: color.withValues(alpha: 0.5))),
-          child: Text(word,
+          child: Text(d.lane.isEmpty ? word : '$word · ${d.lane}',
               textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                   fontSize: 12, fontWeight: FontWeight.w700, color: color)),
         ),

@@ -63,3 +63,92 @@ jobs:
           for target in linux/amd64 linux/arm64 windows/amd64 darwin/arm64 freebsd/amd64 freebsd/arm64; do
             GOOS=${target%/*} GOARCH=${target#*/} CGO_ENABLED=0 go build ./...
           done
+
+  ios:
+    # The proxy mode on a phone: package mobile bound with gomobile into a
+    # framework, and the trial application (mobile/trial) built around it.
+    # Nothing is signed here, so no Apple account is needed: the artifact is
+    # an unsigned application, for the owner of a developer identity to sign.
+    #
+    # New, and not yet run anywhere: until it has passed once it does not
+    # fail the build. Take continue-on-error out when it has.
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: the framework
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          go get golang.org/x/mobile/bind@latest
+          "$(go env GOPATH)/bin/gomobile" init
+          "$(go env GOPATH)/bin/gomobile" bind -target=ios -iosversion=15.0 -o Yamabiko.xcframework ./mobile
+          du -sh Yamabiko.xcframework
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Yamabiko.xcframework
+          path: Yamabiko.xcframework
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: the trial application, analysed and tested
+        working-directory: mobile/trial
+        run: |
+          mkdir -p packages/yamabiko_core/ios/yamabiko_core/Frameworks
+          cp -R ../../Yamabiko.xcframework packages/yamabiko_core/ios/yamabiko_core/Frameworks/
+          flutter pub get
+          flutter analyze
+          flutter test
+      - name: the trial application on a simulator, against an exit on this machine
+        working-directory: mobile/trial
+        run: |
+          # The application as installed, core and all: it starts the core,
+          # fetches a page through the tunnel and stops. A simulator shares
+          # this machine's loopback, where the exit listens.
+          go build -o "$RUNNER_TEMP/trialexit" ./tool/trialexit
+          "$RUNNER_TEMP/trialexit" -listen 127.0.0.1:15300 -password only-for-this-run > "$RUNNER_TEMP/trialexit.log" 2>&1 &
+          sleep 2
+          cat "$RUNNER_TEMP/trialexit.log"
+          PAGE=$(awk '/^page/ {print $2}' "$RUNNER_TEMP/trialexit.log")
+          test -n "$PAGE"
+          UDID=$(xcrun simctl list devices available | grep -m1 'iPhone' | grep -oE '[0-9A-F]{8}-[0-9A-F-]{27}')
+          echo "simulator: $(xcrun simctl list devices available | grep -m1 'iPhone')"
+          xcrun simctl boot "$UDID"
+          # What the screen shows while the test runs, a picture each time it
+          # changes: the application as a person would see it.
+          mkdir -p "$RUNNER_TEMP/screens"
+          (
+            last=""
+            while sleep 1; do
+              shot="$RUNNER_TEMP/screens/$(date +%H%M%S).png"
+              xcrun simctl io "$UDID" screenshot "$shot" > /dev/null 2>&1 || continue
+              sum=$(md5 -q "$shot")
+              if [ "$sum" = "$last" ]; then rm "$shot"; else last=$sum; fi
+            done
+          ) > /dev/null 2>&1 &
+          trap "kill $! 2> /dev/null" EXIT
+          flutter test integration_test/app_test.dart -d "$UDID" \
+            --dart-define=EXIT=127.0.0.1:15300 --dart-define=PASSWORD=only-for-this-run \
+            --dart-define=PAGE="$PAGE" --dart-define=PAGE_BYTES=262144
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: trial-on-simulator
+          path: ${{ runner.temp }}/screens
+      - name: the trial application, built for a phone
+        if: ${{ !cancelled() }}
+        working-directory: mobile/trial
+        run: |
+          flutter build ios --release --no-codesign
+          mkdir Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr yamabiko-trial-unsigned.ipa Payload
+          ls -la yamabiko-trial-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: yamabiko-trial-unsigned
+          path: mobile/trial/yamabiko-trial-unsigned.ipa

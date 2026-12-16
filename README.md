@@ -105,6 +105,11 @@ from `gui/`; see [gui/README.md](gui/README.md).
   that names which resolve differently by region resolve as they do at the
   server), or `proxy` (tunnelled; the default).
 - **Routing by name**, decided at the DNS question; see the next section.
+- **Lanes: a rule's own exit.** `[lanes]` names choices of exit, each set to
+  one of the nodes (`work = "Osaka-UDP"`), and a rule that ends in a lane's
+  name sends what it rules through the tunnel by that node, while everything
+  else goes by the node in use. Each lane's node has a session of its own,
+  with its own loss measurement, error correction and paths; see *Lanes*.
 - **A choice of what carries the tunnel.** `transport = udp | tcp | auto |
   faketcp | faketcp-auto`: `tcp` is a TLS stream for networks that carry no
   UDP; `faketcp` (Linux) gives the packets TCP headers, for networks that
@@ -174,6 +179,66 @@ three, `baidu.com`, `ctrip.com` and `huawei.com`, answer a probe as they
 would a client elsewhere and so stay in the tunnel, as everything did before;
 a rule puts them right. No name from elsewhere was sorted as domestic, and
 names sorted for the tunnel are never asked of the domestic resolvers.
+
+## Lanes
+
+A lane is a name for a choice of exit. The node in use carries everything
+that goes through the tunnel unless a rule says otherwise; a lane lets a rule
+say otherwise.
+
+```toml
+[lanes]
+work  = "Osaka-UDP"
+media = "Tokyo-TCP"
+
+[route]
+rules = ["suffix,example.org,work", "list,media.txt,media", "cidr,203.0.113.0/24,work"]
+```
+
+A rule that ends in a lane's name, where it could say `proxy`, sends what it
+rules through the tunnel by the node the lane is set to.
+
+- **Decided at the DNS question.** A name's lane is decided where every other
+  rule about names is. The question itself goes by the lane's node, so the
+  name resolves as it does from there, and the addresses in the answer are
+  then the lane's: a connection to one of them goes by the lane's node. Every
+  address an application is told is still one a resolver gave.
+- **A session for each node in use.** A lane's node runs beside the node in
+  use, with its own loss measurement, error correction and paths. Lanes set
+  to the same node share its session, and a session that carries nothing
+  sends keepalives and nothing else.
+- **Closed, not sent elsewhere.** While a lane's node does not answer, the
+  lane is closed: its connections are refused and go by no other node. A
+  rule names a lane where the exit matters. A lane set to a node the
+  configuration no longer has is closed in the same way, and yamabiko says so
+  when it starts.
+- **Set while it runs.** `POST /switch?exit=NODE&lane=LANE`, or the choice
+  beside the lane on the panel's board, sets a lane to another node. Its new
+  connections go there once the node answers, those under way finish where
+  they are, and nothing changes if the node does not answer. The choice is
+  written to the configuration. A configuration saved through the control
+  address or the panel has its lanes take effect with its rules, without a
+  restart.
+- **One address, two names.** Where a lane's name and a name of no lane are
+  answered with the same address, the address stays the lane's: the name of
+  no lane works by any exit, the lane's may work by its own only. Between the
+  names of two lanes the later answer has the address; `/status` counts how
+  often that happened (`lane_conflicts`).
+- **What goes by no lane.** A connection whose name yamabiko never saw (an
+  application with encrypted DNS of its own, an address typed in) goes by the
+  node in use. An address rule can name a lane for those:
+  `cidr,203.0.113.0/24,work`.
+
+Lanes need `nodes`, each exit as a `tsubasa://` link, and the adapter: a
+configuration with `[lanes]` and `socks-listen`, or without `nodes`, is
+refused. Two nodes in use at once should be different servers.
+
+Tried on a real path with two exits. A name of no lane left by the node in
+use and a lane's name by the lane's node, three times each, and the questions
+about them were asked at the same exits. With the lane's node unreachable its
+name failed, and nothing of it reached the other exit. A 6 MB download went
+on to its end while its lane was set to the other node, and the next request
+on that lane left by the new one.
 
 ## Limits
 
@@ -248,7 +313,12 @@ names sorted for the tunnel are never asked of the domestic resolvers.
   then sorted only for questions asked of a resolver the tunnel carries. A
   yamabiko that is killed leaves its resolvers in `resolv.conf` until it
   runs again or `resolvconf -d yamabiko0` is given.
-- **Not on iOS or Android.**
+- **Lanes are tried on Linux.** The run above had the adapter on Linux; on
+  Windows the same code has its tests and has not been run against servers.
+- **iOS is a preview; Android is not there.** On iOS there is the proxy
+  alone, in a trial application to sign and install yourself (`mobile/`, and
+  its README): no adapter, so what is pointed at the proxy goes through the
+  tunnel and the rest does not.
 
 ## Build
 

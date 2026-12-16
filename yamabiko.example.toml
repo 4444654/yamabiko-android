@@ -97,6 +97,26 @@ rules = ["cidr,8.8.8.0/24,direct", "suffix,baidu.com,direct"]
 # physical interface, as before.
 ipv6 = "block"
 
+# ── Lanes: more than one exit at a time ──────────────────────────────────────
+# A lane is a name for a choice of exit. Each is set to one of the nodes, and a
+# rule above that ends in a lane's name, where it could say "proxy", sends what
+# it rules through the tunnel by that node:
+#   suffix,example.org,work     list,work.txt,work     cidr,203.0.113.0/24,work
+# Everything else goes by the node in use (`active`), as without lanes. Lanes
+# need `nodes` and the adapter (tun-addr).
+#   - A lane's node runs beside the one in use, on a session of its own: its
+#     own loss measurement, error correction and paths. One that carries
+#     nothing sends keepalives and nothing else.
+#   - A name's lane is decided at its DNS question, and the question goes by the
+#     lane's node too, so that the name resolves as it does from there.
+#   - While a lane's node does not answer, the lane's connections are refused.
+#     They go by no other node meanwhile.
+#   - POST /switch?exit=NODE&lane=LANE sets a lane to another node without a
+#     restart; the connections under way finish where they are.
+# [lanes]
+# work  = "Osaka-UDP"
+# media = "Tokyo-TCP"
+
 # ── Per-app routing (model B) ────────────────────────────────────────────────
 # ── Names (adapter mode) ─────────────────────────────────────────────────────
 # yamabiko reads the DNS questions on its adapter and sends each name the way

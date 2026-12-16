@@ -22,6 +22,13 @@ them as tracks, in service, on standby or closed; a chain of relays is a line
 map. The colour is a line's, and the palette button offers five more lines and
 night service.
 
+The board lists the configuration's lanes under the station sign: for each,
+the node it is set to, whether it is in service, closed because that node has
+not answered, or still at its last node while the new one is awaited, the loss
+its node's session sees, and a choice of the node to set it to. The Names page
+offers the lanes beside direct, proxy and block in a rule's choice and says
+which lane a name took. The form has the lanes, one `name = node` to a line.
+
 The pictures here are drawn by the tests from made-up data:
 
 ```sh
@@ -132,7 +139,7 @@ can go without the rights prompt: finding it, deciding whether it needs
 rights, the exact command, and -- with `--dart-define=CORE_SMOKE=<folder>` --
 a real proxy-mode yamabiko started, its log read, stopped through the control
 address, and started again. The prompt itself has to be tried by hand. The
-API contract is defined by `cmd/yamabiko/control.go`.
+API contract is defined by `internal/yamabiko/control.go`.
 
 Only the Windows runner is provided and build-verified. macOS/Linux desktop
 packaging and tray integration require their own platform validation.

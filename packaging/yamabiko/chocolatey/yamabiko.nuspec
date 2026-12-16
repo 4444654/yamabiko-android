@@ -3,11 +3,13 @@
   <metadata>
     <id>yamabiko</id>
     <version>{{VERSION_CHOCO}}</version>
-    <title>yamabiko</title>
+    <title>Yamabiko</title>
     <authors>AFK-in-RL</authors>
     <owners>AFK-in-RL</owners>
     <projectUrl>https://github.com/AFK-in-RL/yamabiko</projectUrl>
-    <projectSourceUrl>https://github.com/AFK-in-RL/yamabiko</projectSourceUrl>
+    <projectSourceUrl>https://github.com/AFK-in-RL/yamabiko/tree/v{{VERSION}}</projectSourceUrl>
+    <docsUrl>https://github.com/AFK-in-RL/yamabiko/blob/v{{VERSION}}/README.md</docsUrl>
+    <iconUrl>https://cdn.jsdelivr.net/gh/AFK-in-RL/yamabiko@v{{VERSION}}/gui/assets/3.0x/mark.png</iconUrl>
     <packageSourceUrl>https://github.com/AFK-in-RL/yamabiko/tree/main/packaging/yamabiko/chocolatey</packageSourceUrl>
     <bugTrackerUrl>https://github.com/AFK-in-RL/yamabiko/issues</bugTrackerUrl>
     <licenseUrl>https://github.com/AFK-in-RL/yamabiko/blob/v{{VERSION}}/LICENSE</licenseUrl>

@@ -739,6 +739,145 @@ class TrackBoard extends StatelessWidget {
   }
 }
 
+/// A lane, as the core reports it: a name for a choice of exit, which a rule
+/// names to send what it rules by that exit.
+class Lane {
+  final String name;
+  final String exit; // the node it is set to
+  final String on; // the node that has its new connections; empty: closed
+  final bool closed;
+  final double loss; // 0..1, as that node's session measures it
+  final int refused; // packets refused while it was closed
+  const Lane(
+      {required this.name,
+      required this.exit,
+      this.on = '',
+      this.closed = false,
+      this.loss = 0,
+      this.refused = 0});
+
+  factory Lane.fromJson(Map<String, dynamic> j) => Lane(
+        name: '${j['name'] ?? ''}',
+        exit: '${j['exit'] ?? ''}',
+        on: '${j['on'] ?? ''}',
+        closed: j['closed'] == true,
+        loss: (j['loss'] as num?)?.toDouble() ?? 0,
+        refused: (j['refused'] as num?)?.toInt() ?? 0,
+      );
+
+  /// A closed lane carries nothing; one still on another node than the one
+  /// it is set to is waiting for that node to answer.
+  Service get service => closed
+      ? Service.suspended
+      : (on != exit ? Service.delayed : Service.normal);
+
+  String get state => closed
+      ? tr('Closed: {exit} has not answered', {'exit': exit})
+      : (on != exit
+          ? tr('At {on} until {exit} answers', {'on': on, 'exit': exit})
+          : tr('In service'));
+}
+
+/// LaneBoard lists the lanes: where each is set, how it is doing, and the
+/// choice of the node to set it to.
+class LaneBoard extends StatelessWidget {
+  final List<Lane> lanes;
+
+  /// The nodes a lane can be set to.
+  final List<String> exits;
+
+  /// The lane being set just now.
+  final String? busy;
+  final void Function(String lane, String exit)? onSet;
+  const LaneBoard(this.lanes,
+      {super.key, this.exits = const [], this.busy, this.onSet});
+
+  @override
+  Widget build(BuildContext context) {
+    TextStyle cell({bool strong = false, Color? color}) => TextStyle(
+        fontSize: 13,
+        fontWeight: strong ? FontWeight.w700 : FontWeight.w400,
+        color: color ?? context.ink,
+        fontFeatures: const [FontFeature.tabularFigures()]);
+    return Container(
+      decoration: BoxDecoration(
+          color: context.board,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: context.rule)),
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: [
+        for (var i = 0; i < lanes.length; i++) ...[
+          if (i > 0) const Divider(),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            child: Row(children: [
+              SizedBox(
+                  width: 22, child: ServiceMark(lanes[i].service, size: 20)),
+              const SizedBox(width: 10),
+              SizedBox(
+                  width: 110,
+                  child: Text(lanes[i].name,
+                      overflow: TextOverflow.ellipsis,
+                      style: cell(strong: true))),
+              Expanded(
+                  child: Text(lanes[i].state,
+                      overflow: TextOverflow.ellipsis,
+                      style: cell(
+                          color: lanes[i].closed
+                              ? context.stopped
+                              : context.inkSoft))),
+              SizedBox(
+                  width: 92,
+                  child: Text(
+                      lanes[i].closed || lanes[i].loss <= 0
+                          ? '—'
+                          : tr('{pct} % lost', {
+                              'pct': (lanes[i].loss * 100).toStringAsFixed(1)
+                            }),
+                      textAlign: TextAlign.right,
+                      style: cell(color: context.inkSoft))),
+              const SizedBox(width: 14),
+              SizedBox(
+                width: 170,
+                child: busy == lanes[i].name
+                    ? const Center(
+                        child: SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2)))
+                    : DropdownButton<String>(
+                        key: ValueKey('lane:${lanes[i].name}'),
+                        isExpanded: true,
+                        isDense: true,
+                        underline: const SizedBox.shrink(),
+                        value: lanes[i].exit,
+                        items: [
+                          // The node it is set to is offered even when the
+                          // configuration no longer has it.
+                          for (final e in {...exits, lanes[i].exit})
+                            DropdownMenuItem(
+                                value: e,
+                                child: Text(e,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: cell()))
+                        ],
+                        onChanged: onSet == null || busy != null
+                            ? null
+                            : (e) {
+                                if (e != null && e != lanes[i].exit) {
+                                  onSet!(lanes[i].name, e);
+                                }
+                              },
+                      ),
+              ),
+            ]),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
 /// A stop on a [LineMap].
 class Stop {
   final String name;

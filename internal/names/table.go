@@ -19,6 +19,12 @@ import (
 // name that was to go direct still works through the tunnel, while a name that
 // was to go through the tunnel may not work outside it, and should not be seen
 // there.
+//
+// Inside the tunnel the same holds between lanes. An address given as the
+// answer for a name that a rule sends by a lane is that lane's, against a name
+// no rule sends anywhere in particular: that one works by any exit, while the
+// one with a rule may work by its own only. Between two lanes the later answer
+// has it: the connection an answer is asked for follows it at once.
 
 const (
 	routeNone   = 0
@@ -41,6 +47,8 @@ type entry struct {
 	tunnelUntil, directUntil time.Time
 	routed                   int
 	seen                     time.Time
+	lane                     string // the lane a name it answered goes by, until laneUntil
+	laneUntil                time.Time
 }
 
 type table struct {
@@ -52,6 +60,9 @@ type table struct {
 	// conflicts counts answers that put a name to go direct on an address
 	// another name holds in the tunnel.
 	conflicts uint64
+	// laneConflicts counts answers that put a lane's name on an address another
+	// lane's name holds.
+	laneConflicts uint64
 }
 
 func newTable(direct *Set, skip func(netip.Addr) bool) *table {
@@ -149,6 +160,37 @@ func (t *table) learn(now time.Time, name string, verdict Verdict, veto bool, ad
 		}
 	}
 	return out
+}
+
+// place records that addrs answered a name that goes by lane: a connection to
+// one of them is then that lane's, for as long as learn holds the answer. It
+// follows learn, which has made the entries.
+func (t *table) place(now time.Time, lane string, addrs []addrTTL) {
+	if lane == "" {
+		return
+	}
+	for _, at := range addrs {
+		e := t.entries[at.Addr]
+		if e == nil {
+			continue
+		}
+		if e.lane != "" && e.lane != lane && e.laneUntil.After(now) {
+			t.laneConflicts++
+		}
+		until := now.Add(t.hold)
+		if ttl := now.Add(time.Duration(at.TTL) * time.Second); ttl.After(until) {
+			until = ttl
+		}
+		e.lane, e.laneUntil = lane, until
+	}
+}
+
+// laneOf is the lane a connection to a goes by: "" is the exit in use.
+func (t *table) laneOf(a netip.Addr, now time.Time) string {
+	if e := t.entries[a]; e != nil && e.lane != "" && e.laneUntil.After(now) {
+		return e.lane
+	}
+	return ""
 }
 
 // evict makes room: what has run out goes first, then, of the addresses that

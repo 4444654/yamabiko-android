@@ -51,6 +51,10 @@ func ParseVerdict(s string) (Verdict, bool) {
 type Rule struct {
 	Verdict Verdict
 	Text    string // the rule as written, or the list and the entry in it
+	// Lane is the lane a name ruled into the tunnel goes by, when the rule
+	// names one ("suffix,example.com,work"): the exit that lane is set to
+	// carries it. Empty, the name goes by the exit in use.
+	Lane string
 }
 
 // Rules decides names. The most specific rule wins, whatever order they were
@@ -58,6 +62,7 @@ type Rule struct {
 // of it, then the first keyword it contains. Between a rule written out and an
 // entry of a list for the same name, the rule written out wins.
 type Rules struct {
+	lanes    map[string]bool // the lanes a rule may name
 	exact    map[string]*Rule
 	suffix   map[string]*Rule
 	keywords []keywordRule
@@ -72,9 +77,50 @@ type keywordRule struct {
 	rule *Rule
 }
 
-// NewRules returns an empty set: no name has a verdict.
-func NewRules() *Rules {
-	return &Rules{exact: map[string]*Rule{}, suffix: map[string]*Rule{}, explicit: map[string]bool{}, sum: sha256.New()}
+// NewRules returns an empty set: no name has a verdict. lanes are the lanes
+// its rules may name in place of a verdict.
+func NewRules(lanes ...string) *Rules {
+	r := &Rules{lanes: map[string]bool{}, exact: map[string]*Rule{}, suffix: map[string]*Rule{}, explicit: map[string]bool{}, sum: sha256.New()}
+	for _, l := range lanes {
+		r.lanes[strings.ToLower(strings.TrimSpace(l))] = true
+	}
+	return r
+}
+
+// LaneName reads the name of a lane as a config writes it: lower-cased, made
+// of letters, digits, '-' and '_', and none of the words a rule's last field
+// already means.
+func LaneName(s string) (string, error) {
+	name := strings.ToLower(strings.TrimSpace(s))
+	if name == "" || len(name) > 32 {
+		return "", fmt.Errorf("a lane's name is 1 to 32 characters, got %q", s)
+	}
+	for _, c := range []byte(name) {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return "", fmt.Errorf("a lane's name is made of letters, digits, '-' and '_', got %q", s)
+		}
+	}
+	switch name {
+	case "direct", "proxy", "block", "reject", "smart":
+		return "", fmt.Errorf("%q is what a rule already says, and cannot name a lane", name)
+	}
+	return name, nil
+}
+
+// way reads a rule's last field: a verdict, or one of the lanes, which is the
+// tunnel by that lane's exit.
+func (r *Rules) way(s string) (Verdict, string, error) {
+	if v, ok := ParseVerdict(s); ok {
+		return v, "", nil
+	}
+	lane := strings.ToLower(strings.TrimSpace(s))
+	if r.lanes[lane] {
+		return Proxy, lane, nil
+	}
+	if len(r.lanes) == 0 {
+		return None, "", fmt.Errorf("a name is direct, proxy or block, not %q", strings.TrimSpace(s))
+	}
+	return None, "", fmt.Errorf("a name is direct, proxy, block or a lane of [lanes], not %q", strings.TrimSpace(s))
 }
 
 // Len is how many names, suffixes and keywords have a rule.
@@ -127,6 +173,7 @@ func IsNameRule(kind string) bool {
 //	suffix,example.com,proxy         the name and everything under it
 //	keyword,tracker,block            any name with the word in it
 //	list,china.txt,direct            every name in a file, each as a suffix
+//	suffix,example.org,work          through the tunnel, by the lane "work"
 //
 // A list's path is taken from dir when it is not absolute.
 func (r *Rules) Add(line, dir string) error {
@@ -136,11 +183,15 @@ func (r *Rules) Add(line, dir string) error {
 	}
 	kind := strings.ToLower(strings.TrimSpace(parts[0]))
 	value := strings.TrimSpace(parts[1])
-	verdict, ok := ParseVerdict(parts[2])
-	if !ok {
-		return fmt.Errorf("rule %q: a name is direct, proxy or block, not %q", line, strings.TrimSpace(parts[2]))
+	verdict, lane, err := r.way(parts[2])
+	if err != nil {
+		return fmt.Errorf("rule %q: %v", line, err)
 	}
-	text := kind + "," + value + "," + verdict.String()
+	says := verdict.String()
+	if lane != "" {
+		says = lane
+	}
+	text := kind + "," + value + "," + says
 	fmt.Fprintf(r.sum, "%s\n", text)
 	switch kind {
 	case "domain", "full":
@@ -148,19 +199,19 @@ func (r *Rules) Add(line, dir string) error {
 		if !validName(name) {
 			return fmt.Errorf("rule %q: %q is not a domain name", line, value)
 		}
-		r.set(r.exact, "="+name, name, &Rule{verdict, text}, true)
+		r.set(r.exact, "="+name, name, &Rule{verdict, text, lane}, true)
 	case "suffix", "domain-suffix":
 		name := cleanName(value)
 		if !validName(name) {
 			return fmt.Errorf("rule %q: %q is not a domain name", line, value)
 		}
-		r.set(r.suffix, "."+name, name, &Rule{verdict, text}, true)
+		r.set(r.suffix, "."+name, name, &Rule{verdict, text, lane}, true)
 	case "keyword", "domain-keyword":
 		word := strings.ToLower(value)
 		if word == "" || strings.ContainsAny(word, " \t") {
 			return fmt.Errorf("rule %q: a keyword is a run of characters without spaces", line)
 		}
-		r.keywords = append(r.keywords, keywordRule{word, &Rule{verdict, text}})
+		r.keywords = append(r.keywords, keywordRule{word, &Rule{verdict, text, lane}})
 		r.count++
 		if verdict == Direct {
 			r.direct++
@@ -176,7 +227,7 @@ func (r *Rules) Add(line, dir string) error {
 		}
 		for _, name := range entries {
 			fmt.Fprintf(r.sum, "\t%s\n", name)
-			r.set(r.suffix, "."+name, name, &Rule{verdict, "list," + value + "," + verdict.String() + " (" + name + ")"}, false)
+			r.set(r.suffix, "."+name, name, &Rule{verdict, "list," + value + "," + says + " (" + name + ")", lane}, false)
 		}
 	default:
 		return fmt.Errorf("rule %q has no such kind %q", line, parts[0])
@@ -194,19 +245,20 @@ func (r *Rules) Same(o *Rules) bool {
 }
 
 // CheckRule says whether a rule can be read, without reading any list it
-// names.
-func CheckRule(line string) error {
+// names. lanes are the lanes it may name.
+func CheckRule(line string, lanes ...string) error {
+	r := NewRules(lanes...)
 	parts := strings.SplitN(line, ",", 3)
 	if len(parts) == 3 && strings.EqualFold(strings.TrimSpace(parts[0]), "list") {
-		if _, ok := ParseVerdict(parts[2]); !ok {
-			return fmt.Errorf("rule %q: a name is direct, proxy or block, not %q", line, strings.TrimSpace(parts[2]))
+		if _, _, err := r.way(parts[2]); err != nil {
+			return fmt.Errorf("rule %q: %v", line, err)
 		}
 		if strings.TrimSpace(parts[1]) == "" {
 			return fmt.Errorf("rule %q names no list", line)
 		}
 		return nil
 	}
-	return NewRules().Add(line, "")
+	return r.Add(line, "")
 }
 
 func (r *Rules) set(m map[string]*Rule, key, name string, rule *Rule, explicit bool) {

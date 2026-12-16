@@ -204,6 +204,14 @@ const Map<String, String> ja = {
   'Record': '記録',
   'could not move: {error}': '移動できませんでした: {error}',
   'Tracks': '番線',
+  'Lanes': '支線',
+  'Closed: {exit} has not answered': '運休中: {exit} から応答がありません',
+  'At {on} until {exit} answers': '{exit} の応答まで {on} を経由',
+  'Lane {lane} is now at {name}.': '支線 {lane} は {name} 経由になりました。',
+  'Lanes, one "name = node" per line: a rule that ends in the name of a lane goes by its node':
+      '支線 (1 行に 1 つ、"名前 = ノード" の形式)。支線の名前で終わるルールはそのノードを経由します',
+  '"{line}" is not a lane: write name = node':
+      '"{line}" は支線として読めません。名前 = ノード の形式で書いてください',
   '{n} of {all} in service': '運行中 {n} / {all}',
   'Out of service': '使用停止',
   'Being measured': '測定中',
@@ -526,6 +534,13 @@ const Map<String, String> zh = {
   'Record': '记录',
   'could not move: {error}': '无法移动：{error}',
   'Tracks': '股道',
+  'Lanes': '分线',
+  'Closed: {exit} has not answered': '停运：{exit} 没有应答',
+  'At {on} until {exit} answers': '暂走 {on}，等待 {exit} 应答',
+  'Lane {lane} is now at {name}.': '分线 {lane} 已改走 {name}。',
+  'Lanes, one "name = node" per line: a rule that ends in the name of a lane goes by its node':
+      '分线（每行一条，格式为 "名称 = 节点"）：以分线名结尾的规则走该节点',
+  '"{line}" is not a lane: write name = node': '"{line}" 不是一条分线：请写成 名称 = 节点',
   '{n} of {all} in service': '{n} / {all} 运行中',
   'Out of service': '停用',
   'Being measured': '测量中',

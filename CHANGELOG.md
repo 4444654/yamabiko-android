@@ -5,6 +5,50 @@ the server it connects to need in common is not a release number but the
 tsubasa **wire protocol version** they settle on in the handshake;
 `yamabiko -version` prints both.
 
+## 1.0.0-rc.2.5 — 2026-12-16
+
+The last package before rc.3. It needs tsubasa 1.0.0-rc.2.5 to build; a
+server of any release candidate works with it.
+
+### New
+
+- **Lanes: more than one exit at a time.** A lane is a name for a choice of
+  exit. `[lanes]` sets each to one of the nodes, and a rule of `route.rules`
+  that ends in a lane's name, where it could say `proxy`, sends what it rules
+  through the tunnel by that node: `suffix,example.org,work`,
+  `list,work.txt,work`, `cidr,203.0.113.0/24,work`. Everything else goes by
+  the node in use, as before. A lane's node runs beside the one in use on a
+  session of its own, and one that carries nothing sends keepalives only. A
+  name's lane is decided at its DNS question, which goes by the lane's node
+  too, so that the name resolves as it does from there; no address is made
+  up. While a lane's node does not answer, the lane's connections are refused
+  and go by no other node. `POST /switch?exit=NODE&lane=LANE` sets a lane to
+  another node without a restart, the connections under way finishing where
+  they are; `/status` lists the lanes; the panel shows them on the board,
+  offers them in a rule's choice and has them in the form. Lanes need `nodes`
+  and the adapter.
+- **iOS, a preview.** `mobile/` has the proxy mode as a framework for iOS
+  and a trial application around it: a configuration, Start and Stop, a
+  fetch through the proxy with its time and rate, the log, and a report to
+  paste into an issue, with the password, the keys and every address left
+  out. It is a proxy on the phone itself, not a VPN: what is pointed at it
+  goes through the tunnel, the rest does not. The release carries the
+  application unsigned, for a developer identity to sign; `mobile/README.md`
+  says how to put it on a phone, what has been checked and what has not.
+  Reports are what it is out for.
+
+### Fixed
+
+- **An idle client kept a processor busy** where the server takes streams:
+  see tsubasa's changelog. An idle rc.2.1 client on a machine of two
+  processors took 40 s of processor time in 30 s; this one takes 0.03 s.
+- The other repairs to streams in tsubasa 1.0.0-rc.2.5 are yamabiko's as
+  well: it sends its uploads through the same code.
+
+### Changed
+
+- **A warning at start** for a UDP or fake-TCP node used without `obfs`.
+
 ## 1.0.0-rc.2.1 — 2026-12-15
 
 rc.2 built against tsubasa 1.0.0-rc.2.1, whose streams no longer stand still
