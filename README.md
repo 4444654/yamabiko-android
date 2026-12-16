@@ -62,6 +62,8 @@ administrator rights, which creating the network adapter needs:
   `yamabiko.exe`, then, in a terminal opened as Administrator:
   `yamabiko.exe -config yamabiko.toml`
 - **Linux, FreeBSD:** `sudo yamabiko -config yamabiko.toml`
+- **macOS:** the proxy alone, which needs no rights: `socks-listen` in place
+  of `tun-addr`, as below. There is no adapter on macOS yet.
 
 All traffic now goes through the tunnel, except domestic addresses, which stay
 on your ordinary connection (`route.china-direct`), and names found to be
@@ -315,6 +317,11 @@ on that lane left by the new one.
   runs again or `resolvconf -d yamabiko0` is given.
 - **Lanes are tried on Linux.** The run above had the adapter on Linux; on
   Windows the same code has its tests and has not been run against servers.
+- **macOS has the proxy, not the adapter.** With `socks-listen` yamabiko
+  runs on a Mac as it does elsewhere, and that mode passes its tests on a
+  macOS runner; `tun-addr` is refused there, the adapter, its routes and its
+  DNS not being written for macOS yet. The release's macOS archives have not
+  been run by hand on a Mac.
 - **iOS is a preview; Android is not there.** On iOS there is the proxy
   alone, in a trial application to sign and install yourself (`mobile/`, and
   its README): no adapter, so what is pointed at the proxy goes through the

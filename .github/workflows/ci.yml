@@ -160,3 +160,23 @@ jobs:
         with:
           name: yamabiko-trial-unsigned
           path: mobile/trial/yamabiko-trial-unsigned.ipa
+      # yamabiko has no adapter on macOS: what a Mac runs is the proxy. The
+      # command as built, an exit beside it, and a page fetched through both,
+      # by SOCKS5 and by CONNECT.
+      - name: the client's proxy mode on macOS, against an exit on this machine
+        if: ${{ !cancelled() }}
+        run: |
+          go build -o "$RUNNER_TEMP/yamabiko" ./cmd/yamabiko
+          go build -o "$RUNNER_TEMP/macexit" ./mobile/trial/tool/trialexit
+          "$RUNNER_TEMP/macexit" -listen 127.0.0.1:15310 -password only-for-this-run > "$RUNNER_TEMP/macexit.log" 2>&1 &
+          sleep 2
+          PAGE=$(awk '/^page/ {print $2}' "$RUNNER_TEMP/macexit.log")
+          test -n "$PAGE"
+          printf 'exits = ["here=127.0.0.1:15310"]\npassword = "only-for-this-run"\nsocks-listen = "127.0.0.1:15311"\nwindow = "none"\ncalibrate = false\n\n[streams]\ntcp = true\n' > "$RUNNER_TEMP/yamabiko.toml"
+          "$RUNNER_TEMP/yamabiko" -config "$RUNNER_TEMP/yamabiko.toml" > "$RUNNER_TEMP/yamabiko.log" 2>&1 &
+          sleep 4
+          cat "$RUNNER_TEMP/yamabiko.log"
+          socks=$(curl -s --max-time 30 --socks5-hostname 127.0.0.1:15311 "$PAGE" | wc -c | tr -d ' ')
+          connect=$(curl -s --max-time 30 --proxytunnel --proxy http://127.0.0.1:15311 "$PAGE" | wc -c | tr -d ' ')
+          echo "through SOCKS5: $socks bytes; through CONNECT: $connect bytes"
+          test "$socks" = 262144 && test "$connect" = 262144
