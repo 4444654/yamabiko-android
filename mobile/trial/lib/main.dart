@@ -4,6 +4,7 @@
 // that the Go core runs on a phone and what it costs. It opens no VPN: the
 // only traffic that goes through the tunnel is what this screen fetches.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -80,6 +81,7 @@ Future<Fetched> fetchThrough(
   Uri url, {
   Duration limit = const Duration(seconds: 60),
 }) async {
+  if (url.scheme == 'http') return _fetchPlain(proxy, url, limit);
   final client = HttpClient()
     ..findProxy = ((_) => 'PROXY $proxy')
     ..connectionTimeout = const Duration(seconds: 15);
@@ -99,6 +101,76 @@ Future<Fetched> fetchThrough(
   } finally {
     client.close(force: true);
   }
+}
+
+/// An http: address, over a CONNECT of its own. The proxy takes CONNECT and
+/// nothing else, and dart:io asks a proxy for an http: address the plain way,
+/// which it answers 501: so the tunnel is asked for here, and the page with a
+/// request of HTTP/1.0 through it, whose answer ends where the connection does.
+Future<Fetched> _fetchPlain(String proxy, Uri url, Duration limit) async {
+  final colon = proxy.lastIndexOf(':');
+  final started = DateTime.now();
+  final socket = await Socket.connect(
+    proxy.substring(0, colon),
+    int.parse(proxy.substring(colon + 1)),
+    timeout: const Duration(seconds: 15),
+  );
+  final target = '${url.host}:${url.port}';
+  final path =
+      (url.path.isEmpty ? '/' : url.path) +
+      (url.hasQuery ? '?${url.query}' : '');
+  final head = <int>[]; // what has come of the answer's head so far
+  var answers = 0, status = 0, bytes = 0;
+  final done = Completer<void>();
+  socket.listen(
+    (chunk) {
+      if (answers == 2) {
+        bytes += chunk.length;
+        return;
+      }
+      head.addAll(chunk);
+      for (
+        var end = _headEnd(head);
+        end >= 0 && answers < 2;
+        end = _headEnd(head)
+      ) {
+        final line = ascii.decode(head.sublist(0, end), allowInvalid: true);
+        final code =
+            int.tryParse(line.split(' ').elementAtOrNull(1) ?? '') ?? 0;
+        head.removeRange(0, end + 4);
+        answers++;
+        if (answers == 1 && code == 200) {
+          socket.write('GET $path HTTP/1.0\r\nHost: ${url.host}\r\n\r\n');
+        } else {
+          // The page's answer, or the proxy's refusal of the tunnel.
+          status = code;
+          bytes = answers == 2 ? head.length : 0;
+          if (answers == 1) socket.destroy();
+          answers = 2;
+        }
+      }
+    },
+    onDone: done.complete,
+    onError: done.completeError,
+    cancelOnError: true,
+  );
+  socket.write('CONNECT $target HTTP/1.1\r\nHost: $target\r\n\r\n');
+  try {
+    await done.future.timeout(limit);
+  } finally {
+    socket.destroy();
+  }
+  return Fetched(status, bytes, DateTime.now().difference(started));
+}
+
+/// Where the blank line that ends a head begins in [b], or -1.
+int _headEnd(List<int> b) {
+  for (var i = 0; i + 3 < b.length; i++) {
+    if (b[i] == 13 && b[i + 1] == 10 && b[i + 2] == 13 && b[i + 3] == 10) {
+      return i;
+    }
+  }
+  return -1;
 }
 
 /// What the proxy is doing, as the screen shows it: refused is a start that

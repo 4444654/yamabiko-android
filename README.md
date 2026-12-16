@@ -23,7 +23,7 @@ and keeps packets out of sizes the path drops. On a real international path,
 eight routes with error correction instead of one route without took an echo test
 from 21 % lost to 0.033 %.
 
-![The panel: every exit's service mark, the exit in use as a station sign, the session's paths as tracks](gui/docs/service.png)
+![The panel: every exit's service mark, the exit in use as a station sign, the lanes and the nodes they are set to, the session's paths as tracks](gui/docs/service.png)
 
 ## Getting started
 

@@ -489,6 +489,19 @@ void main() {
             (j['stats'] as Map<String, dynamic>)
               ..['bytes_down'] = down
               ..['bytes_up'] = up;
+            // The pictures show a configuration with lanes: two in service,
+            // and one whose node is the exit that has not answered.
+            j['version'] = '1.0.0-rc.2.5';
+            j['lanes'] = [
+              {
+                'name': 'media',
+                'exit': 'sendai',
+                'on': 'sendai',
+                'loss': 0.004
+              },
+              {'name': 'work', 'exit': 'tokyo', 'on': 'tokyo', 'loss': 0.034},
+              {'name': 'games', 'exit': 'omiya', 'closed': true, 'refused': 4},
+            ];
             return http.Response(jsonEncode(j), 200);
           case '/names':
             return http.Response.bytes(utf8.encode(jsonEncode(namesJson)), 200,
@@ -568,10 +581,17 @@ void main() {
                   'apps_smart': ['browser.exe', 'mail.exe'],
                   'apps_proxy': ['updater.exe'],
                   'apps_smart_dns': '1.1.1.1',
+                  'lanes': {
+                    'media': 'sendai',
+                    'work': 'tokyo',
+                    'games': 'omiya'
+                  },
                   'route_rules': [
                     'suffix,baidu.com,direct',
                     'suffix,windowsupdate.com,direct',
                     'keyword,tracker,block',
+                    'list,media.txt,media',
+                    'suffix,example.org,work',
                     'list,proxy.txt,proxy'
                   ],
                   'names_auto': true,
