@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:yamabiko_core/yamabiko_core.dart';
 
 import '../app_state.dart';
-import '../config.dart';
 import '../models.dart';
 import '../main.dart';
 import '../widgets.dart';
@@ -31,7 +30,7 @@ class _SettingsPageState extends State<SettingsPage> {
       SnackBar(
         content: Text(
           err.isEmpty
-              ? '规则库已更新：${s.chnrouteDate} · ${s.chnrouteCount} 条网段'
+              ? '规则库已更新：${s.chnrouteDate} · ${_thousands(s.chnrouteCount)} 条网段'
               : '更新失败：$err',
         ),
       ),
@@ -83,7 +82,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                     const SizedBox(height: 2),
                                     Text(
                                       '${s.chnrouteDate.isEmpty ? '—' : s.chnrouteDate} · '
-                                      '${s.chnrouteCount} 条网段 (每 7 天自动更新)',
+                                      '${_thousands(s.chnrouteCount)} 条网段 (每 7 天自动更新)',
                                       style: const TextStyle(
                                         fontSize: 12,
                                         color: YamabikoColors.greyText,
@@ -140,26 +139,6 @@ class _SettingsPageState extends State<SettingsPage> {
                         ],
                       ),
                     ),
-                    const _SectionLabel('网络'),
-                    AppCard(
-                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SwitchListTile(
-                            value: s.vpnEnabled,
-                            onChanged: s.setVpn,
-                            title: const Text('系统 VPN'),
-                            subtitle: const Text('连接时开启 VpnService，让全部流量走隧道'),
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                          const Divider(height: 16),
-                          _kv('SOCKS 代理', CoreAddresses.socksListen),
-                          _kv('指标端点', CoreAddresses.metrics),
-                          _kv('控制端点', CoreAddresses.control),
-                        ],
-                      ),
-                    ),
                     const _SectionLabel('运行诊断'),
                     AppCard(
                       padding: const EdgeInsets.symmetric(
@@ -179,28 +158,6 @@ class _SettingsPageState extends State<SettingsPage> {
                           color: YamabikoColors.greyText,
                         ),
                         onTap: () => _showLogs(context),
-                      ),
-                    ),
-                    const _SectionLabel('关于'),
-                    AppCard(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _kv('内核版本', s.version.isEmpty ? '—' : s.version),
-                          const SizedBox(height: 8),
-                          const Text(
-                            '基于 AFK-in-RL/yamabiko 的 Go 核心（代理模式），'
-                            '经 gomobile 绑定运行在本机。系统 VPN 由 VpnService 建 TUN，'
-                            '交给 hev-socks5-tunnel（tun2socks），每条流先过内置的 SOCKS5 分流路由'
-                            '（规则模式国内直连、其余走核心），再走 tsubasa 隧道。',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: YamabikoColors.greyText,
-                              height: 1.5,
-                            ),
-                          ),
-                        ],
                       ),
                     ),
                     const SizedBox(height: 18),
@@ -266,6 +223,16 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
   }
+}
+
+String _thousands(int n) {
+  final t = n.toString();
+  final b = StringBuffer();
+  for (var i = 0; i < t.length; i++) {
+    if (i > 0 && (t.length - i) % 3 == 0) b.write(',');
+    b.write(t[i]);
+  }
+  return b.toString();
 }
 
 /// A grey section caption above a card.
@@ -427,23 +394,3 @@ class _PaletteTile extends StatelessWidget {
     );
   }
 }
-
-Widget _kv(String k, String v) => Padding(
-  padding: const EdgeInsets.symmetric(vertical: 6),
-  child: Row(
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-    children: [
-      Text(
-        k,
-        style: const TextStyle(fontSize: 14, color: YamabikoColors.greyText),
-      ),
-      Flexible(
-        child: Text(
-          v,
-          textAlign: TextAlign.right,
-          style: const TextStyle(fontSize: 13, fontFamily: 'monospace'),
-        ),
-      ),
-    ],
-  ),
-);

@@ -216,11 +216,6 @@ class _SplitCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SectionHeader(
-            '分流策略',
-            trailing: s.split == SplitMode.global ? '全局模式' : '规则模式',
-          ),
-          const SizedBox(height: 14),
           SegmentedControl(value: s.split, onChanged: s.setSplit),
           const SizedBox(height: 10),
           Text(
@@ -253,7 +248,8 @@ class _LossCard extends StatelessWidget {
       }
       publicLoss = '${worst.toStringAsFixed(1)}%';
     }
-    final recovered = stats != null ? '${stats!.recovered} 包' : '0 包';
+    final recoveredPkts = stats != null ? stats!.recovered : 0;
+    final recovered = stats != null ? '$recoveredPkts 包' : '--';
     final residual = stats != null
         ? '${stats!.lossPct.toStringAsFixed(2)}%'
         : '--';
@@ -278,7 +274,7 @@ class _LossCard extends StatelessWidget {
                 child: MetricTile(
                   label: 'FEC 补回',
                   value: recovered,
-                  sub: '重建包数',
+                  sub: '$recoveredPkts 包',
                 ),
               ),
               const SizedBox(width: 10),
@@ -367,25 +363,29 @@ class _SpeedCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SectionHeader('实时速率', trailing: ''),
-          const SizedBox(height: 6),
           Row(
             children: [
+              const Expanded(
+                child: Text(
+                  '实时速率',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                ),
+              ),
               Text(
                 '↓ ${_fmtRate(s.downKbps)}',
                 style: TextStyle(
                   color: YamabikoColors.green,
                   fontWeight: FontWeight.w700,
-                  fontSize: 14,
+                  fontSize: 13,
                 ),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 12),
               Text(
                 '↑ ${_fmtRate(s.upKbps)}',
                 style: const TextStyle(
                   color: YamabikoColors.greyText,
                   fontWeight: FontWeight.w600,
-                  fontSize: 14,
+                  fontSize: 13,
                 ),
               ),
             ],

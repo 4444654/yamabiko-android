@@ -45,7 +45,7 @@ class _NodeEditPageState extends State<NodeEditPage> {
     _name = TextEditingController(text: ex?.name ?? '');
     _server = TextEditingController(text: ex?.server ?? '');
     _pw = TextEditingController(text: ex?.password ?? '');
-    _hop = TextEditingController(text: ex?.hop ?? '');
+    _hop = TextEditingController(text: ex?.hop ?? '15000-15999');
     _sni = TextEditingController(text: ex?.sni ?? '');
     _tun = TextEditingController(text: ex?.tunAddr ?? '');
     _obfs = ex?.obfs ?? true;
@@ -125,7 +125,7 @@ class _NodeEditPageState extends State<NodeEditPage> {
                 TextField(
                   controller: _name,
                   decoration: const InputDecoration(
-                    hintText: '节点名称 (如 香港节点)',
+                    hintText: '节点名称（如 香港节点）',
                     border: InputBorder.none,
                   ),
                 ),
@@ -134,7 +134,7 @@ class _NodeEditPageState extends State<NodeEditPage> {
                   controller: _server,
                   keyboardType: TextInputType.url,
                   decoration: const InputDecoration(
-                    hintText: '服务器地址 (主机或 IP:端口)',
+                    hintText: '服务器地址（主机或 IP:端口）',
                     border: InputBorder.none,
                   ),
                 ),
@@ -324,14 +324,6 @@ class _NodeEditPageState extends State<NodeEditPage> {
                 ],
               ],
             ),
-          ),
-          const SizedBox(height: 12),
-          // FEC has no row on the iOS form; keep it reachable here.
-          SwitchListTile(
-            value: _fec,
-            onChanged: (v) => setState(() => _fec = v),
-            title: const Text('FEC 前向纠错'),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
           ),
         ],
       ),
