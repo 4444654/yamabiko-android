@@ -11,13 +11,13 @@ import (
 func TestIPSet(t *testing.T) {
 	s := newIPSet([]string{"1.0.1.0/24", "1.0.1.128/25", "100.64.0.0/10", "bad", "2001:db8::/32"})
 	cases := map[string]bool{
-		"1.0.1.0":        true,
-		"1.0.1.255":      true,
-		"1.0.2.0":        false,
-		"100.64.0.1":     true,
+		"1.0.1.0":         true,
+		"1.0.1.255":       true,
+		"1.0.2.0":         false,
+		"100.64.0.1":      true,
 		"100.127.255.255": true,
-		"100.128.0.1":    false,
-		"8.8.8.8":        false,
+		"100.128.0.1":     false,
+		"8.8.8.8":         false,
 	}
 	for ip, want := range cases {
 		if got := s.has(mustAddr(t, ip)); got != want {
