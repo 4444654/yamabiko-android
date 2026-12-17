@@ -14,8 +14,8 @@ import java.net.Socket
  * A TUN is raised with the public IPv4 ranges and all of IPv6 routed into it;
  * its file descriptor goes to hev-socks5-tunnel (the tun2socks TsuXray also
  * ships, v2.21.0), which turns every TCP/UDP flow into SOCKS5. That SOCKS5
- * endpoint is the Go router in mobile/router.go on 127.0.0.1:1081: it hands
- * the flow to the core's SOCKS5 proxy (127.0.0.1:1080 → tunnel) and, in rule
+ * endpoint is the Go router in mobile/router.go on 127.0.0.1:31981: it hands
+ * the flow to the core's SOCKS5 proxy (127.0.0.1:31980 → tunnel) and, in rule
  * mode, dials mainland-China destinations out of the phone directly.
  *
  * The application is excluded from the VPN (addDisallowedApplication): the
@@ -30,7 +30,7 @@ class YamabikoVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (running) return START_STICKY
-        val socks = intent?.getStringExtra(EXTRA_SOCKS) ?: "127.0.0.1:1080"
+        val socks = intent?.getStringExtra(EXTRA_SOCKS) ?: "127.0.0.1:31980"
         val rule = intent?.getBooleanExtra(EXTRA_RULE, true) ?: true
 
         val pfd = try {
@@ -143,8 +143,8 @@ class YamabikoVpnService : VpnService() {
         private const val TUN_V6 = "fd00::2"
         private const val MTU = 1500
         private const val DNS = "1.1.1.1"
-        private const val ROUTER = "127.0.0.1:1081"
-        private const val ROUTER_PORT = 1081
+        private const val ROUTER = "127.0.0.1:31981"
+        private const val ROUTER_PORT = 31981
 
         /** Public IPv4 space (LAN / private / reserved ranges stay direct). */
         private val PUBLIC_ROUTES: List<String> = listOf(

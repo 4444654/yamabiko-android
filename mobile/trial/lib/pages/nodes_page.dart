@@ -28,13 +28,19 @@ class NodesPage extends StatelessWidget {
             children: [
               const PageHeader(title: '节点'),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
                 child: Row(
                   children: [
                     const Expanded(
                       child: Text(
                         '点按切换出口 · 长按编辑',
-                        style: TextStyle(fontSize: 13, color: YamabikoColors.greyText),
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: YamabikoColors.greyText,
+                        ),
                       ),
                     ),
                     FilledButton.tonalIcon(
@@ -48,12 +54,16 @@ class NodesPage extends StatelessWidget {
               Expanded(
                 child: s.nodes.isEmpty
                     ? const Center(
-                        child: Text('还没有节点，点「添加」', style: TextStyle(color: YamabikoColors.greyText)),
+                        child: Text(
+                          '还没有节点，点「添加」',
+                          style: TextStyle(color: YamabikoColors.greyText),
+                        ),
                       )
                     : ListView.builder(
                         padding: const EdgeInsets.only(top: 4, bottom: 28),
                         itemCount: s.nodes.length,
-                        itemBuilder: (context, i) => _NodeRow(s: s, index: i, node: s.nodes[i]),
+                        itemBuilder: (context, i) =>
+                            _NodeRow(s: s, index: i, node: s.nodes[i]),
                       ),
               ),
             ],
@@ -77,11 +87,11 @@ class _NodeRow extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
       child: Row(
         children: [
-          GestureDetector(
-            onTap: () => s.setActive(index),
-            onLongPress: () => _showEditor(context, index),
-            behavior: HitTestBehavior.opaque,
-            child: Expanded(
+          Expanded(
+            child: GestureDetector(
+              onTap: () => s.setActive(index),
+              onLongPress: () => _showEditor(context, index),
+              behavior: HitTestBehavior.opaque,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -98,13 +108,21 @@ class _NodeRow extends StatelessWidget {
                         ),
                       ),
                       if (active)
-                        const Icon(Icons.check_circle, color: YamabikoColors.green, size: 20),
+                        const Icon(
+                          Icons.check_circle,
+                          color: YamabikoColors.green,
+                          size: 20,
+                        ),
                     ],
                   ),
                   const SizedBox(height: 4),
                   Text(
                     node.server,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13, color: YamabikoColors.greyText),
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 13,
+                      color: YamabikoColors.greyText,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Wrap(
@@ -120,13 +138,19 @@ class _NodeRow extends StatelessWidget {
           ),
           IconButton(
             onPressed: () => _showEditor(context, index),
-            icon: const Icon(Icons.edit_outlined, size: 20, color: YamabikoColors.greyText),
+            icon: const Icon(
+              Icons.edit_outlined,
+              size: 20,
+              color: YamabikoColors.greyText,
+            ),
           ),
           IconButton(
-            onPressed: s.nodes.length <= 1
-                ? null
-                : () => s.removeNode(index),
-            icon: const Icon(Icons.delete_outline, size: 20, color: YamabikoColors.greyText),
+            onPressed: s.nodes.length <= 1 ? null : () => s.removeNode(index),
+            icon: const Icon(
+              Icons.delete_outline,
+              size: 20,
+              color: YamabikoColors.greyText,
+            ),
           ),
         ],
       ),
@@ -164,7 +188,13 @@ void _showEditor(BuildContext context, int? index) {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(editing ? '编辑节点' : '添加节点', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+              Text(
+                editing ? '编辑节点' : '添加节点',
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               const SizedBox(height: 16),
               if (!editing) ...[
                 TextField(
@@ -180,9 +210,9 @@ void _showEditor(BuildContext context, int? index) {
                   onPressed: () {
                     final n = NodeConfig.fromLink(linkCtrl.text);
                     if (n == null) {
-                      ScaffoldMessenger.of(ctx).showSnackBar(
-                        const SnackBar(content: Text('链接无法解析')),
-                      );
+                      ScaffoldMessenger.of(
+                        ctx,
+                      ).showSnackBar(const SnackBar(content: Text('链接无法解析')));
                       return;
                     }
                     nameCtrl.text = n.name;
@@ -201,17 +231,44 @@ void _showEditor(BuildContext context, int? index) {
                 ),
                 const Divider(height: 28),
               ],
-              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: '名称', border: OutlineInputBorder())),
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: '名称',
+                  border: OutlineInputBorder(),
+                ),
+              ),
               const SizedBox(height: 12),
-              TextField(controller: serverCtrl, decoration: const InputDecoration(labelText: '服务器 host:port', border: OutlineInputBorder())),
+              TextField(
+                controller: serverCtrl,
+                decoration: const InputDecoration(
+                  labelText: '服务器 host:port',
+                  border: OutlineInputBorder(),
+                ),
+              ),
               const SizedBox(height: 12),
-              TextField(controller: pwCtrl, decoration: const InputDecoration(labelText: '密码 (PSK)', border: OutlineInputBorder())),
+              TextField(
+                controller: pwCtrl,
+                decoration: const InputDecoration(
+                  labelText: '密码 (PSK)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
               const SizedBox(height: 12),
-              TextField(controller: hopCtrl, decoration: const InputDecoration(labelText: '端口跳跃（可留空）', border: OutlineInputBorder())),
+              TextField(
+                controller: hopCtrl,
+                decoration: const InputDecoration(
+                  labelText: '端口跳跃（可留空）',
+                  border: OutlineInputBorder(),
+                ),
+              ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 value: transport,
-                decoration: const InputDecoration(labelText: '传输', border: OutlineInputBorder()),
+                decoration: const InputDecoration(
+                  labelText: '传输',
+                  border: OutlineInputBorder(),
+                ),
                 items: const [
                   DropdownMenuItem(value: 'udp', child: Text('UDP')),
                   DropdownMenuItem(value: 'tcp', child: Text('TCP')),
@@ -249,7 +306,11 @@ void _showEditor(BuildContext context, int? index) {
                   const Spacer(),
                   DropdownButton<int>(
                     value: paths,
-                    items: const [1, 2, 4, 8].map((p) => DropdownMenuItem(value: p, child: Text('$p'))).toList(),
+                    items: const [1, 2, 4, 8]
+                        .map(
+                          (p) => DropdownMenuItem(value: p, child: Text('$p')),
+                        )
+                        .toList(),
                     onChanged: (v) => setSheetState(() => paths = v ?? 4),
                   ),
                 ],
@@ -260,9 +321,9 @@ void _showEditor(BuildContext context, int? index) {
                   final name = nameCtrl.text.trim();
                   final server = serverCtrl.text.trim();
                   if (name.isEmpty || server.isEmpty) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      const SnackBar(content: Text('名称和服务器必填')),
-                    );
+                    ScaffoldMessenger.of(
+                      ctx,
+                    ).showSnackBar(const SnackBar(content: Text('名称和服务器必填')));
                     return;
                   }
                   final n = NodeConfig(

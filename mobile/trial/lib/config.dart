@@ -9,9 +9,9 @@ import 'models.dart';
 
 /// Addresses the app pins the core to. Loopback, so nothing leaves the phone.
 class CoreAddresses {
-  static const String socksListen = '127.0.0.1:1080';
-  static const String metrics = '127.0.0.1:9300';
-  static const String control = '127.0.0.1:9301';
+  static const String socksListen = '127.0.0.1:31980';
+  static const String metrics = '127.0.0.1:31900';
+  static const String control = '127.0.0.1:31901';
 }
 
 /// Render a yamabiko proxy-mode configuration for [node].

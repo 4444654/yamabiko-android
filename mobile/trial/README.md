@@ -14,8 +14,8 @@ iOS trial does not have:
   [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) 2.21.0
   (`android/app/libs/hev-socks5-tunnel.aar`, MIT), the tun2socks that turns
   every TCP/UDP flow into SOCKS5. The SOCKS5 endpoint is the Go router in
-  `mobile/router.go` (`127.0.0.1:1081`): it hands the flow to the core's SOCKS
-  proxy (`127.0.0.1:1080`) and, in rule mode, dials mainland-China
+  `mobile/router.go` (`127.0.0.1:31981`): it hands the flow to the core's SOCKS
+  proxy (`127.0.0.1:31980`) and, in rule mode, dials mainland-China
   destinations out of the phone directly (`mobile/split.go`, chnRoute).
   The app is kept out of its own VPN (`addDisallowedApplication`).
 - Three pages (运行 / 节点 / 设置) in `lib/`: node list and editing

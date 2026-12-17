@@ -105,6 +105,9 @@ class AppState extends ChangeNotifier {
         : SplitMode.rule;
     darkMode = sp.getBool('dark') ?? false;
     vpnEnabled = sp.getBool('vpn') ?? true;
+    // Write the repairs above (auto transport, decoded passwords) back so the
+    // next launch starts from a clean file.
+    await _persist(sp);
     try {
       version = await YamabikoCore.version();
     } catch (_) {
@@ -142,6 +145,11 @@ class AppState extends ChangeNotifier {
       try {
         await YamabikoCore.stopVpn();
       } catch (_) {}
+      // A failed VPN hand-off leaves the core alive holding its listen port;
+      // end whatever is left so this start is a clean one.
+      try {
+        await YamabikoCore.stop();
+      } catch (_) {}
       await YamabikoCore.start(toml);
       listening = await YamabikoCore.listening();
       conn = ConnState.connected;
@@ -159,8 +167,13 @@ class AppState extends ChangeNotifier {
           up = false;
         }
         if (!up) {
+          // No system VPN, no tunnel: end the core (it holds its port) so
+          // 重新连接 starts from a clean state.
+          try {
+            await YamabikoCore.stop();
+          } catch (_) {}
           conn = ConnState.error;
-          lastError = '系统 VPN 未获授权 —— 核心在跑，但手机流量不会走隧道';
+          lastError = '系统 VPN 未获授权 —— 再点「重新连接」并在弹窗里允许';
         }
       }
     } catch (e) {

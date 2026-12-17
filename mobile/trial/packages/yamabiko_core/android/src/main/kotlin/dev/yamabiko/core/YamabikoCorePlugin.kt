@@ -190,6 +190,6 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
         private const val REQ_VPN = 0x7011
         private const val EXTRA_SOCKS = "socks"
         private const val EXTRA_RULE = "rule"
-        private const val DEFAULT_SOCKS = "127.0.0.1:1080"
+        private const val DEFAULT_SOCKS = "127.0.0.1:31980"
     }
 }
