@@ -66,6 +66,7 @@ class RunPage extends StatelessWidget {
                         stats: stats,
                         connected: s.isConnected,
                         singlePath: node.paths <= 1,
+                        paths: s.paths,
                       ),
                     ],
                   ],
@@ -561,32 +562,23 @@ class _TracksCard extends StatelessWidget {
   final StatsSnapshot? stats;
   final bool connected;
   final bool singlePath;
+  final List<PathStat> paths;
   const _TracksCard({
     required this.stats,
     required this.connected,
     required this.singlePath,
+    this.paths = const [],
   });
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final hops = connected && stats != null ? stats!.hops : const <HopStat>[];
-    // The busiest track is the active one.
-    var activeIdx = -1;
-    var bestBw = 0.0;
-    for (var i = 0; i < hops.length; i++) {
-      if (hops[i].btlBwMbps > bestBw) {
-        bestBw = hops[i].btlBwMbps;
-        activeIdx = i;
-      }
-    }
-    if (activeIdx < 0 && hops.isNotEmpty) activeIdx = 0;
-    final maxBw = hops.fold<double>(
-      0,
-      (m, h) => h.btlBwMbps > m ? h.btlBwMbps : m,
-    );
+    // One row per path of a multi-path session, from the control plane; the
+    // hops in the metrics snapshot are per hop, not per path (always 1 here).
+    final list = connected ? paths : const <PathStat>[];
+    final activeCount = list.where((p) => p.active).length;
     final trailing = connected
-        ? '${hops.isEmpty ? 0 : 1}/${hops.length} 条活跃'
+        ? '${list.isEmpty ? 0 : activeCount}/${list.length} 条活跃'
         : '未运行';
     return AppCard(
       child: Column(
@@ -594,7 +586,7 @@ class _TracksCard extends StatelessWidget {
         children: [
           SectionHeader('多路径轨道', trailing: trailing),
           const SizedBox(height: 10),
-          if (singlePath || hops.isEmpty)
+          if (singlePath || list.isEmpty)
             Container(
               height: 60,
               alignment: Alignment.center,
@@ -613,13 +605,13 @@ class _TracksCard extends StatelessWidget {
               ),
             )
           else
-            for (var i = 0; i < hops.length; i++)
+            for (final p in list)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(
                   children: [
                     Text(
-                      '轨道 ${hops[i].hop}',
+                      '轨道 ${p.id + 1}',
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -629,17 +621,17 @@ class _TracksCard extends StatelessWidget {
                     Icon(
                       Icons.circle,
                       size: 6,
-                      color: i == activeIdx
+                      color: p.active
                           ? YamabikoColors.green
                           : YamabikoColors.greyText,
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      i == activeIdx ? '活跃' : '待命',
+                      p.active ? '活跃' : '待命',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
-                        color: i == activeIdx
+                        color: p.active
                             ? YamabikoColors.green
                             : YamabikoColors.greyText,
                       ),
@@ -656,12 +648,12 @@ class _TracksCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(2),
                         ),
                         child: FractionallySizedBox(
-                          widthFactor: maxBw > 0
-                              ? (hops[i].btlBwMbps / maxBw).clamp(0.05, 1.0)
+                          widthFactor: p.rttMs > 0
+                              ? ((500 - p.rttMs) / 500).clamp(0.08, 1.0)
                               : 0.2,
                           child: Container(
                             decoration: BoxDecoration(
-                              color: i == activeIdx
+                              color: p.active
                                   ? YamabikoColors.green
                                   : YamabikoColors.greyText.withValues(
                                       alpha: 0.55,
@@ -674,7 +666,7 @@ class _TracksCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 10),
                     Text(
-                      '${hops[i].minRttMs.toStringAsFixed(0)} ms',
+                      '${p.rttMs} ms',
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -684,9 +676,9 @@ class _TracksCard extends StatelessWidget {
                     SizedBox(
                       width: 42,
                       child: Text(
-                        i == activeIdx
-                            ? '${hops[i].lossPct.toStringAsFixed(1)}%'
-                            : '--',
+                        p.loss == null
+                            ? '--'
+                            : '${(p.loss! * 100).toStringAsFixed(1)}%',
                         textAlign: TextAlign.right,
                         style: const TextStyle(
                           fontSize: 12,

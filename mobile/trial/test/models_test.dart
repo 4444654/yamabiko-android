@@ -174,4 +174,28 @@ void main() {
       expect(StatsSnapshot.tryDecode('not json'), isNull);
     });
   });
+
+  group('paths', () {
+    test('decodes a multi-path control status', () {
+      final ps = PathStat.listFromStatus('''{
+        "active": "HK-Example", "version": "x",
+        "paths": [
+          {"id": 0, "active": true, "dead": false, "rtt_ms": 377, "sent": 9, "received": 50},
+          {"id": 1, "active": false, "dead": false, "rtt_ms": 408, "loss": 0.021, "sent": 2, "received": 3}
+        ]
+      }''');
+      expect(ps, hasLength(2));
+      expect(ps.first.id, 0);
+      expect(ps.first.active, isTrue);
+      expect(ps.first.rttMs, 377);
+      expect(ps.first.loss, isNull);
+      expect(ps[1].active, isFalse);
+      expect(ps[1].loss, closeTo(0.021, 1e-9));
+    });
+
+    test('single-path status has no paths array', () {
+      expect(PathStat.listFromStatus('{"active":"a","stats":{}}'), isEmpty);
+      expect(PathStat.listFromStatus('not json'), isEmpty);
+    });
+  });
 }

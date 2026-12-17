@@ -62,6 +62,7 @@ class AppState extends ChangeNotifier {
 
   // ---- metrics ----
   StatsSnapshot? stats;
+  List<PathStat> paths = const []; // multi-path session paths (control /status)
   double downKbps = 0;
   double upKbps = 0;
   final List<SpeedPoint> speedHistory = [];
@@ -237,6 +238,7 @@ class AppState extends ChangeNotifier {
     errorLogs = '';
     listening = '';
     stats = null;
+    paths = const [];
     downKbps = 0;
     upKbps = 0;
     speedHistory.clear();
@@ -446,6 +448,7 @@ class AppState extends ChangeNotifier {
           await YamabikoCore.stopVpn();
         } catch (_) {}
         conn = ConnState.error;
+        paths = const [];
         lastError = err.isNotEmpty ? _cleanError(err) : '连接已断开';
         notifyListeners();
         return;
@@ -465,12 +468,29 @@ class AppState extends ChangeNotifier {
             await YamabikoCore.stop();
           } catch (_) {}
           conn = ConnState.error;
+          paths = const [];
           lastError = '系统 VPN 已断开 —— 再点「连接」重试';
           notifyListeners();
           return;
         }
       } catch (_) {}
     }
+
+    // The per-path table (multi-path sessions only) lives in the control
+    // plane's /status, not the metrics snapshot: fetch it alongside.
+    try {
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 2);
+      final req = await client.getUrl(
+        Uri.parse('http://${CoreAddresses.control}/status'),
+      );
+      final res = await req.close();
+      if (res.statusCode == 200) {
+        final body = await res.transform(utf8.decoder).join();
+        paths = PathStat.listFromStatus(body);
+      }
+      client.close(force: true);
+    } catch (_) {}
 
     StatsSnapshot? s;
     try {

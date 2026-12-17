@@ -232,6 +232,52 @@ class HopStat {
   );
 }
 
+/// One path of a multi-path session, from the control plane's `/status`
+/// (`paths` array — present when the session has more than one path).
+class PathStat {
+  final int id;
+  final bool active;
+  final bool dead;
+  final int rttMs;
+  final double? loss; // fraction 0..1, null until measured
+  final int sent;
+  final int received;
+  const PathStat({
+    required this.id,
+    required this.active,
+    required this.dead,
+    required this.rttMs,
+    this.loss,
+    required this.sent,
+    required this.received,
+  });
+
+  factory PathStat.fromJson(Map<String, dynamic> j) => PathStat(
+    id: (j['id'] as num?)?.toInt() ?? 0,
+    active: j['active'] as bool? ?? false,
+    dead: j['dead'] as bool? ?? false,
+    rttMs: (j['rtt_ms'] as num?)?.toInt() ?? 0,
+    loss: (j['loss'] as num?)?.toDouble(),
+    sent: (j['sent'] as num?)?.toInt() ?? 0,
+    received: (j['received'] as num?)?.toInt() ?? 0,
+  );
+
+  /// The `paths` array of a control-plane `/status` body; empty when the
+  /// session has a single path (the core only reports it for > 1).
+  static List<PathStat> listFromStatus(String body) {
+    try {
+      final j = jsonDecode(body);
+      if (j is Map<String, dynamic> && j['paths'] is List) {
+        return [
+          for (final p in j['paths'] as List)
+            if (p is Map<String, dynamic>) PathStat.fromJson(p),
+        ];
+      }
+    } catch (_) {}
+    return const [];
+  }
+}
+
 /// One snapshot of the metrics endpoint (`GET /` on the metrics listener).
 class StatsSnapshot {
   final double rttMs;
