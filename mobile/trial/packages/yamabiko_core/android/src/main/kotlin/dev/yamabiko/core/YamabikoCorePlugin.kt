@@ -31,8 +31,7 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
 
     @Volatile private var vpnRunning = false
     private var pendingVpn: MethodChannel.Result? = null
-    private var pendingSocks: String = DEFAULT_SOCKS
-    private var pendingRule: Boolean = true
+    private var pendingConfig: String = ""
 
     private val activityListener = PluginRegistry.ActivityResultListener { requestCode, resultCode, intent ->
         if (requestCode == REQ_VPN) {
@@ -40,12 +39,15 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
             pendingVpn = null
             if (res != null) {
                 if (resultCode == Activity.RESULT_OK) {
-                    // Raise the tunnel, then answer once the interface is
-                    // really up: it appears a little after startService.
+                    // Raise the VPN, then answer once the tunnel is really
+                    // up: the core starts inside the service and the adapter
+                    // is established once it has come up (StartTunnel waits
+                    // up to twenty seconds).
+                    val config = pendingConfig
                     Thread {
-                        launchVpnService()
-                        val ok = waitVpnUp(5000)
-                        main.post { res.success(ok) }
+                        launchVpnService(config)
+                        val err = waitTunnelUp(25000)
+                        main.post { if (err == null) res.success(true) else res.error("core", err, null) }
                     }.start()
                 } else {
                     main.post { res.success(false) }
@@ -98,6 +100,22 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "tunnelControl" -> {
+                // args: {method, target, body} -> {"status":N,"body":"..."}
+                val args = call.arguments as? Map<*, *>
+                val method = args?.get("method") as? String ?: "GET"
+                val target = args?.get("target") as? String ?: "/status"
+                val body = args?.get("body") as? String ?: ""
+                Thread {
+                    val out = try {
+                        mobile.Mobile.tunnelControl(method, target, body)
+                    } catch (t: Throwable) {
+                        ""
+                    }
+                    main.post { result.success(out) }
+                }.start()
+            }
+            "tunnelRunning" -> result.success(mobile.Mobile.tunnelRunning())
             "start" -> {
                 val config = call.arguments as? String ?: ""
                 // start() blocks until the tunnel is up (<= ~20s): run it off the
@@ -113,9 +131,12 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
                 }.start()
             }
             "stop" -> background(result) { mobile.Mobile.stop() }
-            "running" -> result.success(mobile.Mobile.running())
+            "running" -> result.success(mobile.Mobile.tunnelRunning() || mobile.Mobile.running())
             "listening" -> result.success(mobile.Mobile.listening())
-            "lastError" -> result.success(mobile.Mobile.lastError())
+            "lastError" -> run {
+                val te = mobile.Mobile.tunnelLastError()
+                result.success(if (te.isNotEmpty()) te else mobile.Mobile.lastError())
+            }
             "logs" -> result.success(mobile.Mobile.logs())
             "version" -> result.success(mobile.Mobile.version())
             "startVpn" -> startVpn(call, result)
@@ -134,11 +155,11 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
     }
 
     private fun startVpn(call: MethodCall, result: MethodChannel.Result) {
-        // args: {socks: "host:port", rule: true|false}
-        val args = call.arguments as? Map<*, *>
-        val socks = args?.get("socks") as? String
-        if (!socks.isNullOrEmpty()) pendingSocks = socks
-        if (args?.get("rule") is Boolean) pendingRule = args["rule"] as Boolean
+        // arg: the tunnel-mode configuration (yamabiko's TOML with tun-addr
+        // and no socks-listen). The service starts the core in its adapter
+        // mode and raises the system VPN on what the core says it needs.
+        val config = call.arguments as? String ?: ""
+        pendingConfig = config
         val ctx = appContext
         if (ctx == null) {
             result.error("core", "no application context", null)
@@ -153,9 +174,9 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
         if (prepare == null) {
             // already granted
             Thread {
-                launchVpnService()
-                val ok = waitVpnUp(5000)
-                main.post { result.success(ok) }
+                launchVpnService(config)
+                val err = waitTunnelUp(25000)
+                main.post { if (err == null) result.success(true) else result.error("core", err, null) }
             }.start()
             return
         }
@@ -168,13 +189,31 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
         act.startActivityForResult(prepare, REQ_VPN)
     }
 
-    private fun launchVpnService() {
+    private fun launchVpnService(config: String) {
         val ctx = appContext ?: return
         val i = Intent().setClassName(ctx.packageName, "${ctx.packageName}.YamabikoVpnService")
-        i.putExtra(EXTRA_SOCKS, pendingSocks)
-        i.putExtra(EXTRA_RULE, pendingRule)
+        i.putExtra("config", config)
         ctx.startService(i)
         vpnRunning = true
+    }
+
+    /**
+     * Waits for the tunnel to come up (the service starts the core and raises
+     * the adapter once it has): null when it is up, else why it is not.
+     */
+    private fun waitTunnelUp(ms: Long): String? {
+        val deadline = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < deadline) {
+            if (vpnUp() && mobile.Mobile.tunnelRunning()) return null
+            val te = mobile.Mobile.tunnelLastError()
+            if (te.isNotEmpty()) return te
+            try {
+                Thread.sleep(30)
+            } catch (_: InterruptedException) {
+                break
+            }
+        }
+        return "the tunnel did not come up in " + (ms / 1000) + "s"
     }
 
     private fun stopVpnService() {
@@ -262,9 +301,6 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
     companion object {
         private const val CHANNEL = "yamabiko_core"
         private const val REQ_VPN = 0x7011
-        private const val EXTRA_SOCKS = "socks"
-        private const val EXTRA_RULE = "rule"
-        private const val DEFAULT_SOCKS = "127.0.0.1:31980"
 
         /** Set by YamabikoVpnService (same process) once establish() returned. */
         const val PROP_VPN_OURS = "yamabiko.vpn.ours"

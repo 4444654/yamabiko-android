@@ -53,6 +53,4 @@ dependencies {
     // compileOnly (a library module cannot package a local .aar into itself),
     // so the application module carries the same file into the final APK.
     implementation(files("../../packages/yamabiko_core/android/libs/yamabiko.aar"))
-    // hev-socks5-tunnel 2.21.0 (MIT): the tun2socks, prebuilt AAR with all four ABIs.
-    implementation(files("libs/hev-socks5-tunnel.aar"))
 }

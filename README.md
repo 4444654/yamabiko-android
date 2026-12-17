@@ -9,7 +9,8 @@
 
 > **Android client:** this repository adds an Android build of the trial
 > Flutter app (`mobile/trial/`): a three-page Flutter UI plus a Kotlin
-> `VpnService` tun2socks over the gomobile-bound Go core. See
+> `VpnService` that feeds the TUN interface straight to the gomobile-bound Go
+> core's own adapter mode (`mobile.StartTunnel` / `PacketFlow`). See
 > [NOTICE.md](NOTICE.md) for the change list and
 > [mobile/trial/README.md](mobile/trial/README.md) for build steps.
 

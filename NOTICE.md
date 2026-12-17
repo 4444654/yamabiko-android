@@ -8,17 +8,18 @@ This repository is a derivative of **AFK-in-RL/yamabiko**.
 
 ## Changes
 
-All changes are confined to the trial Flutter application under `mobile/trial/`
-and the Go module files needed to bind the core for Android.
+Changes are confined to the trial Flutter application under `mobile/trial/`,
+  the Android binding files, and the upstream adapter-mode files pulled in
+  from the same project (see below). Upstream commits `1260c46`..`b472332`
+  (2026-12-17: yamabiko as the system's VPN service) were applied to this
+  tree, excluding their `README.md`.
 
 - `mobile/trial/android/` — new Android platform for the Flutter app:
   package `dev.yamabiko.yamabiko_trial`, `MainActivity`, and
   `YamabikoVpnService` (a Kotlin `VpnService` that raises a TUN interface and
-  hands its descriptor to hev-socks5-tunnel, see Third-party below). The
-  flows are served by `mobile/router.go`: a SOCKS5 router that passes them to
-  the Go core's local proxy (`127.0.0.1:1080`) and, in rule mode, dials
-  mainland-China destinations out of the phone directly (`mobile/split.go`).
-  `mobile/socks5.go` is the SOCKS5 client (CONNECT + UDP ASSOCIATE).
+  feeds it straight to the Go core's own adapter mode: `mobile.StartTunnel`
+  with a `PacketFlow`, `mobile.Mobile.inputPacket` for the packets read from
+  the descriptor).
 - `mobile/trial/lib/` — the UI rewritten into three pages (运行 / 节点 / 设置):
   `app_state.dart`, `config.dart`, `models.dart`, `widgets.dart`,
   `pages/{run_page,nodes_page,settings_page}.dart`; `main.dart` rewritten.
@@ -37,10 +38,6 @@ and the Go module files needed to bind the core for Android.
 
 ## Third-party
 
-- [`hev-socks5-tunnel`](https://github.com/heiher/hev-socks5-tunnel) 2.21.0
-  (`mobile/trial/android/app/libs/hev-socks5-tunnel.aar`, unmodified prebuilt
-  AAR from its GitHub release) — MIT License, Copyright (c) 2020-2026 heiher.
-  Used as the Android tun2socks behind the system VPN.
 - Rule data: [`Loyalsoldier/geoip`](https://github.com/Loyalsoldier/geoip)
   `release/text/cn.txt` — the mainland-China IPv4 CIDRs embedded in
   `internal/chnroute/chnroute.txt` and refreshed in place by the app

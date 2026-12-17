@@ -122,3 +122,31 @@ jobs:
           go build -o "$RUNNER_TEMP/mac/yamabiko" ./cmd/yamabiko
           go build -o "$RUNNER_TEMP/mac/trialexit" ./mobile/trial/tool/trialexit
           sudo sh tools/macos/e2e-yamabiko.sh "$RUNNER_TEMP/mac"
+      # yamabiko as a VPN (mobile/vpn): the application and its packet tunnel
+      # extension, compiled for a phone and not signed. This is all a build
+      # machine can do with them: a simulator has no VPN services, and a
+      # phone takes a signed build alone.
+      - name: the VPN application and its tunnel extension, compiled
+        if: ${{ !cancelled() }}
+        working-directory: mobile/vpn
+        run: |
+          brew install xcodegen
+          mkdir -p Frameworks
+          cp -R ../../Yamabiko.xcframework Frameworks/
+          xcodegen generate
+          xcodebuild -project YamabikoVPN.xcodeproj -scheme YamabikoVPN -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          # The application with its extension inside, as built: for the
+          # holder of a developer identity to sign.
+          APP=build/Build/Products/Release-iphoneos/YamabikoVPN.app
+          test -d "$APP/PlugIns/YamabikoTunnel.appex"
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qr yamabiko-vpn-unsigned.ipa Payload
+          ls -la yamabiko-vpn-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: yamabiko-vpn-unsigned
+          path: mobile/vpn/yamabiko-vpn-unsigned.ipa

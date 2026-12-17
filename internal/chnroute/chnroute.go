@@ -11,6 +11,7 @@ import (
 	"bufio"
 	_ "embed"
 	"strings"
+	"sync"
 )
 
 //go:embed chnroute.txt
@@ -27,9 +28,34 @@ func Date() string {
 	return ""
 }
 
+// current holds a list refreshed at run time (SetCIDRs): the application's
+// rule book may be newer than the one embedded here.
+var current struct {
+	sync.RWMutex
+	cidrs []string
+}
+
+// SetCIDRs makes CIDRs return this list from now on: a list the application
+// refreshed. None (nil or empty) restores the embedded one.
+func SetCIDRs(cidrs []string) {
+	current.Lock()
+	if len(cidrs) == 0 {
+		current.cidrs = nil
+	} else {
+		current.cidrs = append([]string(nil), cidrs...)
+	}
+	current.Unlock()
+}
+
 // CIDRs returns the China IPv4 CIDR strings (comments and blank lines stripped),
 // ready to hand to netcfg.SetupSplitRoutes as the direct set.
 func CIDRs() []string {
+	current.RLock()
+	refreshed := current.cidrs
+	current.RUnlock()
+	if len(refreshed) > 0 {
+		return append([]string(nil), refreshed...)
+	}
 	out := make([]string, 0, 9000)
 	sc := bufio.NewScanner(strings.NewReader(raw))
 	for sc.Scan() {

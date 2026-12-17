@@ -37,15 +37,14 @@ class YamabikoCore {
   static Future<String> version() async =>
       await _channel.invokeMethod<String>('version') ?? '';
 
-  /// Raises the system VPN that feeds the proxy all of the phone's traffic.
-  /// [socks] is the address the core listens on; [rule] picks the split:
-  /// China addresses leave directly, the rest through the tunnel (false
-  /// tunnels everything). Completes true once the tunnel is up; false when
-  /// the permission was refused.
-  static Future<bool> startVpn(String socks, {bool rule = true}) async =>
-      await _channel.invokeMethod<bool>(
-          'startVpn', {'socks': socks, 'rule': rule}) ??
-      false;
+  /// Raises the system VPN and runs the core in its adapter mode on
+  /// [config] (yamabiko's TOML with `tun-addr`, `route.split = "client"` and
+  /// no `socks-listen`). The service starts the core, takes what it says the
+  /// adapter is to have and raises the system tunnel on it. Completes true
+  /// once the tunnel is up; false when the permission was refused; throws a
+  /// [PlatformException] whose message says why when it could not come up.
+  static Future<bool> startVpn(String config) async =>
+      await _channel.invokeMethod<bool>('startVpn', config) ?? false;
 
   /// Lowers the VPN tunnel.
   static Future<bool> stopVpn() async =>
@@ -63,4 +62,19 @@ class YamabikoCore {
   /// it for the split.
   static Future<void> updateChnroute() =>
       _channel.invokeMethod<void>('updateChnroute');
+
+  /// Whether the adapter-mode tunnel is running.
+  static Future<bool> tunnelRunning() async =>
+      await _channel.invokeMethod<bool>('tunnelRunning') ?? false;
+
+  /// Asks the running tunnel about itself without a port being opened, as
+  /// the control plane's HTTP endpoint would: [method] and [target] are the
+  /// request's ("GET", "/status"; "POST", "/switch?exit=NAME"), [body] its
+  /// body. Returns JSON: {"status": the HTTP status, "body": the answer as
+  /// text}.
+  static Future<String> tunnelControl(String method, String target,
+          [String body = '']) async =>
+      await _channel.invokeMethod<String>('tunnelControl',
+          {'method': method, 'target': target, 'body': body}) ??
+      '';
 }

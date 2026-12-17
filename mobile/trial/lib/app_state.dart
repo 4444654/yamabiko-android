@@ -1,13 +1,13 @@
 // Yamabiko Android client — application state.
 //
 // One ChangeNotifier the whole UI listens to. It owns the node list (persisted
-// with shared_preferences), the connection lifecycle (start/stop the Go core
-// through the yamabiko_core plugin), the chnRoute rule book, and a poller that
-// reads the core's local metrics endpoint to drive the run page's figures.
+// with shared_preferences), the connection lifecycle (the VPN service starts
+// the Go core in its adapter mode through the yamabiko_core plugin), the
+// chnRoute rule book, and a poller that asks the running tunnel's in-process
+// control plane (/status) for the stats that drive the run page's figures.
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -149,57 +149,42 @@ class AppState extends ChangeNotifier {
     // drop just the port that was tried.
     final tries = node.hopRange == null ? 1 : 2;
     try {
+      var up = false;
       for (var i = 0; i < tries; i++) {
         final toml = buildConfig(node, split: split);
-        // A previous attempt may have left the system VPN up: the core's own
-        // tunnel would then loop back into it. Take it down first.
+        // A failed attempt may have left the system VPN up: the service
+        // raises the tunnel itself, so the old adapter must be down first.
         try {
           await YamabikoCore.stopVpn();
         } catch (_) {}
-        // A failed VPN hand-off leaves the core alive holding its listen
-        // port; end whatever is left so this start is a clean one.
         try {
-          await YamabikoCore.stop();
-        } catch (_) {}
-        try {
-          await YamabikoCore.start(toml);
+          up = await YamabikoCore.startVpn(toml);
           break;
         } catch (e) {
-          final timedOut = e.toString().contains('did not come up');
+          final msg = _cleanError(e.toString());
+          final timedOut = msg.contains('did not come up');
           if (!timedOut || i == tries - 1) rethrow;
         }
       }
-      listening = await YamabikoCore.listening();
-      conn = ConnState.connected;
-      connectedAt = DateTime.now();
-      _resetMetrics();
-      _startPolling();
-      // Feed the proxy all of the phone's traffic through the system VPN.
-      var up = false;
-      try {
-        up = await YamabikoCore.startVpn(
-          CoreAddresses.socksListen,
-          rule: split == SplitMode.rule,
-        );
-      } catch (_) {
-        up = false;
-      }
-      if (!up) {
+      if (up) {
+        _vpnExpected = true;
+        conn = ConnState.connected;
+        connectedAt = DateTime.now();
+        _resetMetrics();
+        _startPolling();
+        _startHop(node);
+      } else {
         _vpnExpected = false;
-        // No system VPN, no tunnel: end the core (it holds its port) so a
-        // retry starts from a clean state, and drop any VPN that still came up.
+        conn = ConnState.error;
+        lastError = '系统 VPN 未获授权（或另一 VPN 正在运行）—— 再点「连接」并在弹窗里允许';
         try {
           await YamabikoCore.stopVpn();
         } catch (_) {}
         try {
-          await YamabikoCore.stop();
-        } catch (_) {}
-        conn = ConnState.error;
-        lastError = '系统 VPN 未获授权（或另一 VPN 正在运行）—— 再点「连接」并在弹窗里允许';
-      }
-      if (up) {
-        _vpnExpected = true;
-        _startHop(node);
+          errorLogs = await YamabikoCore.logs();
+        } catch (_) {
+          errorLogs = '';
+        }
       }
     } catch (e) {
       _vpnExpected = false;
@@ -227,9 +212,6 @@ class AppState extends ChangeNotifier {
     _vpnExpected = false;
     try {
       await YamabikoCore.stopVpn();
-    } catch (_) {}
-    try {
-      await YamabikoCore.stop();
     } catch (_) {}
     conn = ConnState.stopped;
     connectedAt = null;
@@ -386,17 +368,11 @@ class AppState extends ChangeNotifier {
     _hopIndex = (_hopIndex + 1) % _hopNames.length;
     final name = _hopNames[_hopIndex];
     try {
-      final client = HttpClient()
-        ..connectionTimeout = const Duration(seconds: 3);
-      final req = await client.postUrl(
-        Uri.parse(
-          'http://${CoreAddresses.control}/switch'
-          '?exit=${Uri.encodeQueryComponent(name)}',
-        ),
+      await YamabikoCore.tunnelControl(
+        'POST',
+        '/switch?exit=${Uri.encodeQueryComponent(name)}',
+        '',
       );
-      final res = await req.close();
-      await res.drain<void>();
-      client.close(force: true);
     } catch (_) {}
   }
 
@@ -436,11 +412,14 @@ class AppState extends ChangeNotifier {
 
   Future<void> _poll() async {
     if (!_polling) return;
-    // Detect the core having ended on its own.
+    // Detect the tunnel having ended on its own (the core's last path gone).
     try {
-      final running = await YamabikoCore.running();
+      final running = await YamabikoCore.tunnelRunning();
       if (!running) {
-        final err = await YamabikoCore.lastError();
+        var err = '';
+        try {
+          err = await YamabikoCore.lastError();
+        } catch (_) {}
         _stopPolling();
         _stopHop();
         _vpnExpected = false;
@@ -465,7 +444,7 @@ class AppState extends ChangeNotifier {
           _stopHop();
           _vpnExpected = false;
           try {
-            await YamabikoCore.stop();
+            await YamabikoCore.stopVpn();
           } catch (_) {}
           conn = ConnState.error;
           paths = const [];
@@ -476,35 +455,25 @@ class AppState extends ChangeNotifier {
       } catch (_) {}
     }
 
-    // The per-path table (multi-path sessions only) lives in the control
-    // plane's /status, not the metrics snapshot: fetch it alongside.
-    try {
-      final client = HttpClient()
-        ..connectionTimeout = const Duration(seconds: 2);
-      final req = await client.getUrl(
-        Uri.parse('http://${CoreAddresses.control}/status'),
-      );
-      final res = await req.close();
-      if (res.statusCode == 200) {
-        final body = await res.transform(utf8.decoder).join();
-        paths = PathStat.listFromStatus(body);
-      }
-      client.close(force: true);
-    } catch (_) {}
-
+    // The tunnel's control plane, in process (no port is open): the status
+    // body carries both the stats and the per-path table (multi-path
+    // sessions only).
     StatsSnapshot? s;
     try {
-      final client = HttpClient()
-        ..connectionTimeout = const Duration(seconds: 2);
-      final req = await client.getUrl(
-        Uri.parse('http://${CoreAddresses.metrics}/'),
-      );
-      final res = await req.close();
-      if (res.statusCode == 200) {
-        final body = await res.transform(utf8.decoder).join();
-        s = StatsSnapshot.tryDecode(body);
+      final raw = await YamabikoCore.tunnelControl('GET', '/status', '');
+      if (raw.isNotEmpty) {
+        final w = jsonDecode(raw);
+        if (w is Map && w['status'] == 200) {
+          final body = (w['body'] as String?) ?? '';
+          paths = PathStat.listFromStatus(body);
+          try {
+            final m = jsonDecode(body);
+            if (m is Map && m['stats'] is Map) {
+              s = StatsSnapshot.tryDecode(jsonEncode(m['stats']));
+            }
+          } catch (_) {}
+        }
       }
-      client.close(force: true);
     } catch (_) {}
 
     if (s == null) {

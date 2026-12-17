@@ -59,6 +59,7 @@ func SetDataDir(dir string) {
 		book.date, book.cidrs = date, cidrs
 		book.Unlock()
 		resetChina()
+		chnroute.SetCIDRs(cidrs) // the tunnel mode reads the book from here
 	}
 }
 
@@ -90,6 +91,7 @@ func UpdateChnroute() error {
 	book.date, book.cidrs = date, cidrs
 	book.Unlock()
 	resetChina()
+	chnroute.SetCIDRs(cidrs) // the tunnel mode reads the book from here
 	return nil
 }
 
