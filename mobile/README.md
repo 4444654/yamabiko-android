@@ -14,10 +14,11 @@ tunnel is what the trial's own screen fetches.
   rate, the log, and a report to paste into an issue.
 - `trial/packages/yamabiko_core/` is the method channel between the two.
 
-Beside the trial, and **written but not run**: `tunnel.go` and `vpn/` are
-yamabiko as the system's VPN service on iOS, so that every application's
-traffic goes through the tunnel and goes on in the background. The Go side
-is tested here; the application and its extension have run on no phone. See
+Beside the trial, and **written and compiled but not run**: `tunnel.go` and
+`vpn/` are yamabiko as the system's VPN service on iOS, so that every
+application's traffic goes through the tunnel and goes on in the background.
+The Go side is tested here; the application and its extension are compiled
+by the continuous build and have run on no phone. See
 [vpn/README.md](vpn/README.md).
 
 ## Building

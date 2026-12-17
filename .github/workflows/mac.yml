@@ -135,5 +135,18 @@ jobs:
           cp -R ../../Yamabiko.xcframework Frameworks/
           xcodegen generate
           xcodebuild -project YamabikoVPN.xcodeproj -scheme YamabikoVPN -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          # The application with its extension inside, as built: for the
+          # holder of a developer identity to sign.
+          APP=build/Build/Products/Release-iphoneos/YamabikoVPN.app
+          test -d "$APP/PlugIns/YamabikoTunnel.appex"
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qr yamabiko-vpn-unsigned.ipa Payload
+          ls -la yamabiko-vpn-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: yamabiko-vpn-unsigned
+          path: mobile/vpn/yamabiko-vpn-unsigned.ipa
