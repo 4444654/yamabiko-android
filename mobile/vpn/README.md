@@ -122,7 +122,8 @@ To compile without signing, as the continuous build does:
     xcodebuild -project YamabikoVPN.xcodeproj -scheme YamabikoVPN \
       -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
 
-The unsigned package from that build is for the holder of a membership to
+The unsigned package from that build is on the release page
+(`yamabiko-vpn-unsigned.ipa`). It is for the holder of a membership to
 sign: with identifiers of their own on the application and its extension,
 and a profile for each that carries the Network Extensions entitlement.
 Unsigned, a phone does not install it.
