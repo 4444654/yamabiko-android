@@ -146,7 +146,7 @@ void _showEditor(BuildContext context, int? index) {
   var obfs = existing?.obfs ?? true;
   var fec = existing?.fec ?? true;
   var paths = existing?.paths ?? 4;
-  var transport = existing?.transport ?? 'udp';
+  var transport = existing?.transport ?? 'auto';
 
   showModalBottomSheet(
     context: context,
@@ -217,7 +217,7 @@ void _showEditor(BuildContext context, int? index) {
                   DropdownMenuItem(value: 'tcp', child: Text('TCP')),
                   DropdownMenuItem(value: 'auto', child: Text('自动')),
                 ],
-                onChanged: (v) => setSheetState(() => transport = v ?? 'udp'),
+                onChanged: (v) => setSheetState(() => transport = v ?? 'auto'),
               ),
               const SizedBox(height: 12),
               Row(

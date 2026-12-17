@@ -38,6 +38,7 @@ class AppState extends ChangeNotifier {
   // ---- live connection state ----
   ConnState conn = ConnState.stopped;
   String lastError = '';
+  String errorLogs = ''; // what the core logged while the last start failed
   String listening = '';
   String version = '';
 
@@ -74,6 +75,23 @@ class AppState extends ChangeNotifier {
         nodes = list
             .map((e) => NodeConfig.fromJson(e as Map<String, dynamic>))
             .toList();
+        // "udp" was the old default for every imported link. "auto" keeps
+        // UDP first and falls back to TCP, so a network that drops UDP does
+        // not end in a 20-second timeout.
+        nodes = nodes
+            .map((n) => n.transport == 'udp' ? n.copyWith(transport: 'auto') : n)
+            .toList();
+        // Links parsed before userInfo was decoded left the password
+        // percent-encoded ("%E2%80%A6" instead of "…"): put it back.
+        nodes = nodes.map((n) {
+          if (!n.password.contains('%')) return n;
+          try {
+            final d = Uri.decodeComponent(n.password);
+            return d.isEmpty ? n : n.copyWith(password: d);
+          } catch (_) {
+            return n;
+          }
+        }).toList();
       } catch (_) {
         nodes = <NodeConfig>[];
       }
@@ -115,6 +133,7 @@ class AppState extends ChangeNotifier {
     if (conn == ConnState.starting || conn == ConnState.connected) return;
     conn = ConnState.starting;
     lastError = '';
+    errorLogs = '';
     notifyListeners();
     final toml = buildConfig(node, split: split);
     try {
@@ -147,6 +166,13 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       conn = ConnState.error;
       lastError = _cleanError(e.toString());
+      // Keep what the core logged up to the failure (handshake retries and
+      // the reason it gave up): the error box opens it for reading back.
+      try {
+        errorLogs = await YamabikoCore.logs();
+      } catch (_) {
+        errorLogs = '';
+      }
       try {
         await YamabikoCore.stopVpn();
       } catch (_) {}
@@ -164,6 +190,7 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
     conn = ConnState.stopped;
     lastError = '';
+    errorLogs = '';
     listening = '';
     stats = null;
     downKbps = 0;

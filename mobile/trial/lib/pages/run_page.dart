@@ -117,7 +117,29 @@ class _NodeCard extends StatelessWidget {
                 color: YamabikoColors.redSoft,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Text(s.lastError, style: const TextStyle(fontSize: 12, color: YamabikoColors.red)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(s.lastError, style: const TextStyle(fontSize: 12, color: YamabikoColors.red)),
+                  if (s.errorLogs.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    GestureDetector(
+                      onTap: () => _showErrorLogs(context, s.errorLogs),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Text(
+                          '查看核心日志（${s.errorLogs.split('\n').length} 行）',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: YamabikoColors.greyText,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ],
           const SizedBox(height: 16),
@@ -347,4 +369,37 @@ class _StatsRow extends StatelessWidget {
       ),
     );
   }
+}
+/// The lines the core logged while the last start failed (handshake retries
+/// and the reason it gave up), with a copy button for reporting them.
+void _showErrorLogs(BuildContext context, String logs) {
+  showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('核心日志'),
+      content: SizedBox(
+        width: double.maxFinite,
+        height: 360,
+        child: SingleChildScrollView(
+          child: SelectableText(
+            logs,
+            style: const TextStyle(fontSize: 11, fontFamily: 'monospace', height: 1.4),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: logs));
+            if (ctx.mounted) Navigator.of(ctx).pop();
+          },
+          child: const Text('复制并关闭'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('关闭'),
+        ),
+      ],
+    ),
+  );
 }

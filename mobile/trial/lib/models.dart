@@ -30,7 +30,7 @@ class NodeConfig {
     this.obfs = true,
     this.obfsPrefix = 'none',
     this.paths = 4,
-    this.transport = 'udp',
+    this.transport = 'auto',
     this.hop = '',
     this.fec = true,
   });
@@ -45,6 +45,11 @@ class NodeConfig {
     return tags;
   }
 
+  static String _normTransport(String? v) {
+    final s = (v ?? '').trim().toLowerCase();
+    return (s == 'udp' || s == 'tcp' || s == 'auto') ? s : 'auto';
+  }
+
   /// Parse a `tsubasa://password@host:port?obfs=..&transport=..&hop=..#name`
   /// link. Returns null when it is not one.
   static NodeConfig? fromLink(String link) {
@@ -53,8 +58,15 @@ class NodeConfig {
     try {
       final u = Uri.parse(link);
       if (u.host.isEmpty) return null;
-      var password = u.userInfo;
-      if (password.isEmpty) password = '';
+      // Uri.userInfo is percent-encoded (an "…" comes back as "%E2%80%A6"):
+      // decode it, or the tunnel is tried with the wrong password, the exit
+      // never answers, and Start ends in the 20-second timeout.
+      var password = '';
+      try {
+        password = Uri.decodeComponent(u.userInfo);
+      } catch (_) {
+        password = u.userInfo;
+      }
       final q = u.queryParameters;
       final obfsRaw = (q['obfs'] ?? '').toLowerCase();
       final obfs = obfsRaw.isNotEmpty && obfsRaw != 'none';
@@ -68,7 +80,7 @@ class NodeConfig {
         obfs: obfs,
         obfsPrefix: prefix,
         paths: int.tryParse(q['paths'] ?? '') ?? 4,
-        transport: (q['transport'] ?? 'udp').toLowerCase(),
+        transport: _normTransport(q['transport']),
         hop: q['hop'] ?? '',
         fec: (q['fec'] ?? 'true').toLowerCase() != 'false',
       );
@@ -83,8 +95,17 @@ class NodeConfig {
     if (obfs) q['obfs'] = obfsPrefix == 'tls' ? 'tls' : 'quic';
     if (hop.isNotEmpty) q['hop'] = hop;
     if (paths > 1) q['paths'] = '$paths';
-    final query = q.entries.map((e) => '${e.key}=${e.value}').join('&');
-    return 'tsubasa://$password@$server?$query#$name';
+    final colon = server.lastIndexOf(':');
+    final host = colon > 0 ? server.substring(0, colon) : server;
+    final port = colon > 0 ? int.tryParse(server.substring(colon + 1)) : null;
+    return Uri(
+      scheme: 'tsubasa',
+      userInfo: password,
+      host: host,
+      port: port,
+      queryParameters: q,
+      fragment: name,
+    ).toString();
   }
 
   Map<String, dynamic> toJson() => {
@@ -106,7 +127,7 @@ class NodeConfig {
     obfs: j['obfs'] as bool? ?? true,
     obfsPrefix: j['obfsPrefix'] as String? ?? 'none',
     paths: j['paths'] as int? ?? 4,
-    transport: j['transport'] as String? ?? 'udp',
+    transport: _normTransport(j['transport'] as String?),
     hop: j['hop'] as String? ?? '',
     fec: j['fec'] as bool? ?? true,
   );
