@@ -15,6 +15,17 @@ import (
 //go:embed chnroute.txt
 var raw string
 
+// Date returns the date the embedded list was generated from APNIC data, in
+// YYYY-MM-DD form ("" if the file carries none).
+func Date() string {
+	for _, l := range strings.SplitN(raw, "\n", 8) {
+		if s, ok := strings.CutPrefix(l, "# date: "); ok {
+			return strings.TrimSpace(s)
+		}
+	}
+	return ""
+}
+
 // CIDRs returns the China IPv4 CIDR strings (comments and blank lines stripped),
 // ready to hand to netcfg.SetupSplitRoutes as the direct set.
 func CIDRs() []string {

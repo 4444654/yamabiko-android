@@ -54,4 +54,12 @@ class YamabikoCore {
   /// Whether the VPN tunnel is currently up.
   static Future<bool> vpnActive() async =>
       await _channel.invokeMethod<bool>('vpnActive') ?? false;
+
+  /// The rule book's date and size: `"2026-12-17|8796"` (date `|` count).
+  static Future<String> chnrouteInfo() async =>
+      await _channel.invokeMethod<String>('chnrouteInfo') ?? '';
+
+  /// Fetch a fresh China IPv4 list from APNIC and use it for the split.
+  static Future<void> updateChnroute() =>
+      _channel.invokeMethod<void>('updateChnroute');
 }

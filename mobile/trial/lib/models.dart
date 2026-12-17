@@ -22,6 +22,7 @@ class NodeConfig {
   final String transport; // udp | tcp | auto
   final String hop; // e.g. "15000-15999", shown as 端口跳跃
   final bool fec;
+  final String sni; // TLS SNI to present (tcp-sni), "" = none
 
   const NodeConfig({
     required this.name,
@@ -33,6 +34,7 @@ class NodeConfig {
     this.transport = 'auto',
     this.hop = '',
     this.fec = true,
+    this.sni = '',
   });
 
   /// The feature chips the run page shows for this node.
@@ -83,6 +85,7 @@ class NodeConfig {
         transport: _normTransport(q['transport']),
         hop: q['hop'] ?? '',
         fec: (q['fec'] ?? 'true').toLowerCase() != 'false',
+        sni: q['sni'] ?? '',
       );
     } catch (_) {
       return null;
@@ -95,6 +98,7 @@ class NodeConfig {
     if (obfs) q['obfs'] = obfsPrefix == 'tls' ? 'tls' : 'quic';
     if (hop.isNotEmpty) q['hop'] = hop;
     if (paths > 1) q['paths'] = '$paths';
+    if (sni.isNotEmpty) q['sni'] = sni;
     final colon = server.lastIndexOf(':');
     final host = colon > 0 ? server.substring(0, colon) : server;
     final port = colon > 0 ? int.tryParse(server.substring(colon + 1)) : null;
@@ -118,6 +122,7 @@ class NodeConfig {
     'transport': transport,
     'hop': hop,
     'fec': fec,
+    'sni': sni,
   };
 
   factory NodeConfig.fromJson(Map<String, dynamic> j) => NodeConfig(
@@ -130,6 +135,7 @@ class NodeConfig {
     transport: _normTransport(j['transport'] as String?),
     hop: j['hop'] as String? ?? '',
     fec: j['fec'] as bool? ?? true,
+    sni: j['sni'] as String? ?? '',
   );
 
   NodeConfig copyWith({
@@ -142,6 +148,7 @@ class NodeConfig {
     String? transport,
     String? hop,
     bool? fec,
+    String? sni,
   }) => NodeConfig(
     name: name ?? this.name,
     server: server ?? this.server,
@@ -152,6 +159,7 @@ class NodeConfig {
     transport: transport ?? this.transport,
     hop: hop ?? this.hop,
     fec: fec ?? this.fec,
+    sni: sni ?? this.sni,
   );
 }
 
@@ -187,6 +195,7 @@ class StatsSnapshot {
   final int bytesUp;
   final int bytesDown;
   final bool secured;
+  final int maxWire; // largest wire packet seen, bytes (PMTU)
   final List<HopStat> hops;
   final DateTime at;
 
@@ -200,6 +209,7 @@ class StatsSnapshot {
     required this.bytesUp,
     required this.bytesDown,
     required this.secured,
+    this.maxWire = 0,
     required this.hops,
     required this.at,
   });
@@ -222,6 +232,7 @@ class StatsSnapshot {
       bytesUp: (j['bytes_up'] as num?)?.toInt() ?? 0,
       bytesDown: (j['bytes_down'] as num?)?.toInt() ?? 0,
       secured: j['secured'] as bool? ?? false,
+      maxWire: (j['max_wire'] as num?)?.toInt() ?? 0,
       hops: hops,
       at: DateTime.now(),
     );

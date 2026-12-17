@@ -52,7 +52,12 @@ class SectionHeader extends StatelessWidget {
   final String title;
   final String? trailing;
   final Color? trailingColor;
-  const SectionHeader(this.title, {super.key, this.trailing, this.trailingColor});
+  const SectionHeader(
+    this.title, {
+    super.key,
+    this.trailing,
+    this.trailingColor,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -85,20 +90,50 @@ class StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (Color bg, Color fg, String label, bool pulse) = switch (state) {
-      ConnState.stopped => (YamabikoColors.tile, YamabikoColors.greyText, '未连接', false),
-      ConnState.starting => (YamabikoColors.orangeSoft, YamabikoColors.orange, '连接中…', true),
-      ConnState.connected => (YamabikoColors.greenSoft, YamabikoColors.green, '已连接', false),
-      ConnState.error => (YamabikoColors.redSoft, YamabikoColors.red, '连接失败', false),
+      ConnState.stopped => (
+        YamabikoColors.tile,
+        YamabikoColors.greyText,
+        '未连接',
+        false,
+      ),
+      ConnState.starting => (
+        YamabikoColors.orangeSoft,
+        YamabikoColors.orange,
+        '连接中…',
+        true,
+      ),
+      ConnState.connected => (
+        YamabikoColors.greenSoft,
+        YamabikoColors.green,
+        '已连接',
+        false,
+      ),
+      ConnState.error => (
+        YamabikoColors.redSoft,
+        YamabikoColors.red,
+        '连接失败',
+        false,
+      ),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           _PulsingDot(color: fg, pulse: pulse),
           const SizedBox(width: 6),
-          Text(label, style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w600)),
+          Text(
+            label,
+            style: TextStyle(
+              color: fg,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ],
       ),
     );
@@ -146,7 +181,10 @@ class _PulsingDotState extends State<_PulsingDot>
         child: Container(
           width: 8,
           height: 8,
-          decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
+          decoration: BoxDecoration(
+            color: widget.color,
+            shape: BoxShape.circle,
+          ),
         ),
       ),
     );
@@ -168,8 +206,14 @@ class FeatureTag extends StatelessWidget {
     final fg = green ? YamabikoColors.green : YamabikoColors.greyText;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
-      child: Text(label, style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600),
+      ),
     );
   }
 }
@@ -178,7 +222,11 @@ class FeatureTag extends StatelessWidget {
 class SegmentedControl extends StatelessWidget {
   final SplitMode value;
   final ValueChanged<SplitMode> onChanged;
-  const SegmentedControl({super.key, required this.value, required this.onChanged});
+  const SegmentedControl({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -212,7 +260,13 @@ class SegmentedControl extends StatelessWidget {
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(9),
             boxShadow: selected
-                ? [BoxShadow(color: Colors.black.withOpacity(0.12), blurRadius: 8, offset: const Offset(0, 2))]
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.12),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
                 : null,
           ),
           alignment: Alignment.center,
@@ -235,7 +289,12 @@ class MetricTile extends StatelessWidget {
   final String label;
   final String value;
   final String sub;
-  const MetricTile({super.key, required this.label, required this.value, required this.sub});
+  const MetricTile({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.sub,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -248,11 +307,26 @@ class MetricTile extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Text(label, style: const TextStyle(fontSize: 12, color: YamabikoColors.greyText)),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              color: YamabikoColors.greyText,
+            ),
+          ),
           const SizedBox(height: 6),
-          Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+          ),
           const SizedBox(height: 4),
-          Text(sub, style: const TextStyle(fontSize: 11, color: YamabikoColors.greyText)),
+          Text(
+            sub,
+            style: const TextStyle(
+              fontSize: 11,
+              color: YamabikoColors.greyText,
+            ),
+          ),
         ],
       ),
     );
@@ -287,7 +361,9 @@ class ConnectButton extends StatelessWidget {
         style: TextButton.styleFrom(
           backgroundColor: bg,
           foregroundColor: fg,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -300,7 +376,14 @@ class ConnectButton extends StatelessWidget {
               ),
               const SizedBox(width: 10),
             ],
-            Text(label, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: fg)),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: fg,
+              ),
+            ),
           ],
         ),
       ),
@@ -405,7 +488,8 @@ class _ChartPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _ChartPainter old) => old.data.length != data.length;
+  bool shouldRepaint(covariant _ChartPainter old) =>
+      old.data.length != data.length;
 }
 
 /// The crescent-moon theme toggle that floats at the top-right.
@@ -416,14 +500,18 @@ class ThemeToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: AppState.instance,
-      builder: (_, __) => IconButton(
-        onPressed: () => AppState.instance.setDark(!AppState.instance.darkMode),
-        icon: Icon(
-          AppState.instance.darkMode ? Icons.light_mode : Icons.dark_mode,
-          color: YamabikoColors.green,
-        ),
-        tooltip: '切换主题',
-      ),
+      builder: (context, _) {
+        final dark = Theme.of(context).brightness == Brightness.dark;
+        return IconButton(
+          onPressed: () =>
+              AppState.instance.setThemeMode(dark ? 'light' : 'dark'),
+          icon: Icon(
+            dark ? Icons.light_mode : Icons.dark_mode,
+            color: YamabikoColors.green,
+          ),
+          tooltip: '切换主题',
+        );
+      },
     );
   }
 }
@@ -431,7 +519,8 @@ class ThemeToggle extends StatelessWidget {
 /// The large "Yamabiko" title with the theme toggle beside it.
 class PageHeader extends StatelessWidget {
   final String title;
-  const PageHeader({super.key, this.title = 'Yamabiko'});
+  final Widget? trailing;
+  const PageHeader({super.key, this.title = 'Yamabiko', this.trailing});
 
   @override
   Widget build(BuildContext context) {
@@ -442,10 +531,14 @@ class PageHeader extends StatelessWidget {
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: -0.5),
+              style: const TextStyle(
+                fontSize: 34,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
+              ),
             ),
           ),
-          const ThemeToggle(),
+          trailing ?? const ThemeToggle(),
         ],
       ),
     );

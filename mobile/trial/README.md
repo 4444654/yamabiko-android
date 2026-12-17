@@ -18,9 +18,12 @@ iOS trial does not have:
   proxy (`127.0.0.1:31980`) and, in rule mode, dials mainland-China
   destinations out of the phone directly (`mobile/split.go`, chnRoute).
   The app is kept out of its own VPN (`addDisallowedApplication`).
-- Three pages (运行 / 节点 / 设置) in `lib/`: node list and editing
-  (`tsubasa://` links included), rule/global split, loss-counter stats, rate
-  chart, VPN toggle, core logs.
+- Three pages (运行 / 节点 / 设置) in `lib/`: node list (radio, share-link
+  copy, parameter editor, swipe-to-delete) with an 导入节点 page and a
+  `tsubasa://` share-link parser (`lib/models.dart`), rule/global split,
+  loss-counter stats, rate chart, latency / channel / PMTU / counters, per-hop
+  tracks, theme (自动 / 浅色 / 深色 + six Shinkansen accent palettes), the
+  chnRoute rule book's date and size with 立即更新, VPN toggle, diagnostics log.
 
 `packages/yamabiko_core/android/` is the plugin's Android platform: a Kotlin
 MethodChannel bridge (`YamabikoCorePlugin.kt`) to the core, plus

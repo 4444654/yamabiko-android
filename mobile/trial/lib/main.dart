@@ -13,16 +13,86 @@ void main() {
   runApp(const YamabikoApp());
 }
 
+/// One of the six accent palettes the iOS client offers, named after the
+/// Shinkansen services (Yamabiko first).
+class YamabikoPalette {
+  final String id;
+  final String name;
+  final String kana;
+  final Color accent;
+  final Color accentSoft;
+  const YamabikoPalette(
+    this.id,
+    this.name,
+    this.kana,
+    this.accent,
+    this.accentSoft,
+  );
+}
+
+const List<YamabikoPalette> yamabikoPalettes = [
+  YamabikoPalette(
+    'yamabiko',
+    'Yamabiko',
+    'やまびこ',
+    Color(0xFF2E7D32),
+    Color(0xFFDFF0DF),
+  ),
+  YamabikoPalette(
+    'tsubasa',
+    'Tsubasa',
+    'つばさ',
+    Color(0xFF7B4FBF),
+    Color(0xFFE9E0F6),
+  ),
+  YamabikoPalette(
+    'hayabusa',
+    'Hayabusa',
+    'はやぶさ',
+    Color(0xFF00897B),
+    Color(0xFFD5EFEA),
+  ),
+  YamabikoPalette(
+    'komachi',
+    'Komachi',
+    'こまち',
+    Color(0xFFB23A3A),
+    Color(0xFFF7DEDE),
+  ),
+  YamabikoPalette(
+    'kagayaki',
+    'Kagayaki',
+    'かがやき',
+    Color(0xFF2F6FD0),
+    Color(0xFFDCE7F9),
+  ),
+  YamabikoPalette('toki', 'Toki', 'とき', Color(0xFFD8698F), Color(0xFFF9E1EA)),
+];
+
 /// The palette the run page is drawn in, lifted from the iOS client: a cool
-/// lavender-grey field, white cards, a single green for "running", red for the
-/// disconnect affordance.
+/// lavender-grey field, white cards, one accent for "running" (the chosen
+/// palette), red for the disconnect affordance.
 class YamabikoColors {
+  static YamabikoPalette _palette = yamabikoPalettes[0];
+
+  /// Switch the accent colours; call when the settings change.
+  static void usePalette(String id) {
+    for (final p in yamabikoPalettes) {
+      if (p.id == id) {
+        _palette = p;
+        return;
+      }
+    }
+    _palette = yamabikoPalettes[0];
+  }
+
+  static YamabikoPalette get palette => _palette;
+  static Color get green => _palette.accent;
+  static Color get greenSoft => _palette.accentSoft;
   static const Color field = Color(0xFFF1F1F6);
   static const Color fieldDark = Color(0xFF0E1015);
   static const Color card = Colors.white;
   static const Color cardDark = Color(0xFF1A1D24);
-  static const Color green = Color(0xFF2E7D32);
-  static const Color greenSoft = Color(0xFFDFF0DF);
   static const Color orange = Color(0xFFE8A33D);
   static const Color orangeSoft = Color(0xFFFDEBD3);
   static const Color red = Color(0xFFE53935);
@@ -31,6 +101,9 @@ class YamabikoColors {
   static const Color tile = Color(0xFFECECF0);
   static const Color tileDark = Color(0xFF262A33);
 }
+
+/// The app's own release, shown at the foot of the settings page.
+const String kAppVersion = '0.3.0';
 
 class YamabikoApp extends StatefulWidget {
   const YamabikoApp({super.key});
@@ -50,27 +123,37 @@ class _YamabikoAppState extends State<YamabikoApp> {
     colorSchemeSeed: YamabikoColors.green,
     brightness: b,
     useMaterial3: true,
-    scaffoldBackgroundColor:
-        b == Brightness.light ? YamabikoColors.field : YamabikoColors.fieldDark,
-    appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, elevation: 0),
+    scaffoldBackgroundColor: b == Brightness.light
+        ? YamabikoColors.field
+        : YamabikoColors.fieldDark,
+    appBarTheme: const AppBarTheme(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+    ),
   );
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: AppState.instance,
-      builder: (context, _) => MaterialApp(
-        title: 'Yamabiko',
-        debugShowCheckedModeBanner: false,
-        theme: _theme(Brightness.light),
-        darkTheme: _theme(Brightness.dark),
-        themeMode:
-            AppState.instance.darkMode ? ThemeMode.dark : ThemeMode.light,
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        supportedLocales: const [Locale('zh'), Locale('en')],
-        locale: const Locale('zh'),
-        home: const MainShell(),
-      ),
+      builder: (context, _) {
+        YamabikoColors.usePalette(AppState.instance.palette);
+        return MaterialApp(
+          title: 'Yamabiko',
+          debugShowCheckedModeBanner: false,
+          theme: _theme(Brightness.light),
+          darkTheme: _theme(Brightness.dark),
+          themeMode: switch (AppState.instance.themeMode) {
+            'dark' => ThemeMode.dark,
+            'light' => ThemeMode.light,
+            _ => ThemeMode.system,
+          },
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          supportedLocales: const [Locale('zh'), Locale('en')],
+          locale: const Locale('zh'),
+          home: const MainShell(),
+        );
+      },
     );
   }
 }

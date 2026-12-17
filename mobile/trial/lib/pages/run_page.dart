@@ -41,6 +41,7 @@ class RunPage extends StatelessWidget {
                       _LossCard(s: s, stats: stats),
                       _SpeedCard(s: s, stats: stats),
                       _StatsRow(s: s, stats: stats, node: node),
+                      _TracksCard(stats: stats, connected: s.isConnected),
                     ],
                   ],
                 ),
@@ -60,9 +61,15 @@ class _NoNodeCard extends StatelessWidget {
     return AppCard(
       child: Column(
         children: [
-          const Text('还没有节点', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+          const Text(
+            '还没有节点',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          ),
           const SizedBox(height: 6),
-          const Text('去「节点」页添加一个 tsubasa 节点', style: TextStyle(color: YamabikoColors.greyText)),
+          const Text(
+            '去「节点」页添加一个 tsubasa 节点',
+            style: TextStyle(color: YamabikoColors.greyText),
+          ),
         ],
       ),
     );
@@ -88,7 +95,13 @@ class _NodeCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(node.name, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+                    Text(
+                      node.name,
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                     const SizedBox(height: 4),
                     Text(
                       node.server,
@@ -106,7 +119,13 @@ class _NodeCard extends StatelessWidget {
           ),
           if (tags.isNotEmpty) ...[
             const SizedBox(height: 14),
-            Wrap(spacing: 8, runSpacing: 8, children: tags.map((t) => FeatureTag(t, green: t == 'QUIC 伪装')).toList()),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: tags
+                  .map((t) => FeatureTag(t, green: t == 'QUIC 伪装'))
+                  .toList(),
+            ),
           ],
           if (s.conn == ConnState.error && s.lastError.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -120,7 +139,13 @@ class _NodeCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(s.lastError, style: const TextStyle(fontSize: 12, color: YamabikoColors.red)),
+                  Text(
+                    s.lastError,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: YamabikoColors.red,
+                    ),
+                  ),
                   if (s.errorLogs.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     GestureDetector(
@@ -159,9 +184,19 @@ class _NodeCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.check_circle_outline, size: 14, color: YamabikoColors.green),
+                Icon(
+                  Icons.check_circle_outline,
+                  size: 14,
+                  color: YamabikoColors.green,
+                ),
                 const SizedBox(width: 4),
-                Text('SOCKS 代理 ${s.listening}', style: const TextStyle(fontSize: 12, color: YamabikoColors.greyText)),
+                Text(
+                  'SOCKS 代理 ${s.listening}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: YamabikoColors.greyText,
+                  ),
+                ),
               ],
             ),
           ],
@@ -189,10 +224,11 @@ class _SplitCard extends StatelessWidget {
           SegmentedControl(value: s.split, onChanged: s.setSplit),
           const SizedBox(height: 10),
           Text(
-            s.split == SplitMode.global
-                ? '全部流量走远端隧道'
-                : '智能分流本地直连与远端隧道流量',
-            style: const TextStyle(fontSize: 12, color: YamabikoColors.greyText),
+            s.split == SplitMode.global ? '全部流量走远端隧道' : '智能分流本地直连与远端隧道流量',
+            style: const TextStyle(
+              fontSize: 12,
+              color: YamabikoColors.greyText,
+            ),
           ),
         ],
       ),
@@ -218,7 +254,9 @@ class _LossCard extends StatelessWidget {
       publicLoss = '${worst.toStringAsFixed(1)}%';
     }
     final recovered = stats != null ? '${stats!.recovered} 包' : '0 包';
-    final residual = stats != null ? '${stats!.lossPct.toStringAsFixed(2)}%' : '--';
+    final residual = stats != null
+        ? '${stats!.lossPct.toStringAsFixed(2)}%'
+        : '--';
     final score = stats != null && connected ? '${stats!.score} 分' : '-- 分';
     return AppCard(
       child: Column(
@@ -228,11 +266,29 @@ class _LossCard extends StatelessWidget {
           const SizedBox(height: 14),
           Row(
             children: [
-              Expanded(child: MetricTile(label: '公网丢包', value: publicLoss, sub: '下行恢复前')),
+              Expanded(
+                child: MetricTile(
+                  label: '公网丢包',
+                  value: publicLoss,
+                  sub: '下行恢复前',
+                ),
+              ),
               const SizedBox(width: 10),
-              Expanded(child: MetricTile(label: 'FEC 补回', value: recovered, sub: '重建包数')),
+              Expanded(
+                child: MetricTile(
+                  label: 'FEC 补回',
+                  value: recovered,
+                  sub: '重建包数',
+                ),
+              ),
               const SizedBox(width: 10),
-              Expanded(child: MetricTile(label: '应用层残余', value: residual, sub: '目标 ≤ 0.1%')),
+              Expanded(
+                child: MetricTile(
+                  label: '应用层残余',
+                  value: residual,
+                  sub: '目标 ≤ 0.1%',
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -251,24 +307,37 @@ class _LossCard extends StatelessWidget {
                   height: 26,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: connected ? YamabikoColors.greenSoft : YamabikoColors.tile,
+                    color: connected
+                        ? YamabikoColors.greenSoft
+                        : YamabikoColors.tile,
                     borderRadius: BorderRadius.circular(7),
                   ),
                   child: Text(
                     connected ? (stats != null ? '${stats!.score}' : '-') : '-',
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: connected ? YamabikoColors.green : YamabikoColors.greyText,
+                      color: connected
+                          ? YamabikoColors.green
+                          : YamabikoColors.greyText,
                     ),
                   ),
                 ),
                 const SizedBox(width: 10),
-                Text(score, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                Text(
+                  score,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
+                ),
                 const Spacer(),
                 Flexible(
                   child: Text(
                     connected ? '链路质量实时评估' : '连接后实时评估链路质量',
-                    style: const TextStyle(fontSize: 11, color: YamabikoColors.greyText),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: YamabikoColors.greyText,
+                    ),
                     textAlign: TextAlign.right,
                   ),
                 ),
@@ -298,16 +367,27 @@ class _SpeedCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SectionHeader(
-            '实时速率',
-            trailing: '',
-          ),
+          SectionHeader('实时速率', trailing: ''),
           const SizedBox(height: 6),
           Row(
             children: [
-              Text('↓ ${_fmtRate(s.downKbps)}', style: const TextStyle(color: YamabikoColors.green, fontWeight: FontWeight.w700, fontSize: 14)),
+              Text(
+                '↓ ${_fmtRate(s.downKbps)}',
+                style: TextStyle(
+                  color: YamabikoColors.green,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                ),
+              ),
               const SizedBox(width: 16),
-              Text('↑ ${_fmtRate(s.upKbps)}', style: const TextStyle(color: YamabikoColors.greyText, fontWeight: FontWeight.w600, fontSize: 14)),
+              Text(
+                '↑ ${_fmtRate(s.upKbps)}',
+                style: const TextStyle(
+                  color: YamabikoColors.greyText,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -326,50 +406,152 @@ class _StatsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final latency = stats != null && s.isConnected
-        ? '${stats!.rttMs.toStringAsFixed(0)} ms'
-        : '-- ms';
-    final channel = stats != null && s.isConnected
-        ? stats!.transportChannel
-        : '${node.transport.toUpperCase()}${node.obfs ? ' · 伪装' : ''}';
+    final st = s.isConnected ? stats : null;
+    final latency = st != null ? '${st.rttMs.toStringAsFixed(0)} ms' : '-- ms';
+    final channel = st != null ? st.transportChannel : '--';
+    final pmtu = st != null && st.maxWire > 0
+        ? 'PMTU ${st.maxWire} B'
+        : 'PMTU -- B';
+    final down = st != null ? _fmtBytes(st.bytesDown) : '0 B';
+    final up = st != null ? _fmtBytes(st.bytesUp) : '0 B';
+    final on = s.isConnected;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Row(
+      child: Column(
         children: [
-          Expanded(
-            child: AppCard(
-              margin: EdgeInsets.zero,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('当前延迟', style: TextStyle(fontSize: 12, color: YamabikoColors.greyText)),
-                  const SizedBox(height: 6),
-                  Text(latency, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-                ],
+          Row(
+            children: [
+              Expanded(
+                child: _statTile('当前延迟', latency, on ? '实时测量' : '等待测速…'),
               ),
-            ),
+              const SizedBox(width: 12),
+              Expanded(child: _statTile('传输通道', channel, pmtu)),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: AppCard(
-              margin: EdgeInsets.zero,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('传输通道', style: TextStyle(fontSize: 12, color: YamabikoColors.greyText)),
-                  const SizedBox(height: 6),
-                  Text(channel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                ],
-              ),
-            ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: _statTile('累计下行', down, on ? '已连接' : '未运行')),
+              const SizedBox(width: 12),
+              Expanded(child: _statTile('累计上行', up, on ? '已连接' : '未运行')),
+            ],
           ),
         ],
       ),
     );
   }
 }
+
+Widget _statTile(String label, String value, String sub) {
+  return AppCard(
+    margin: EdgeInsets.zero,
+    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: YamabikoColors.greyText),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          sub,
+          style: const TextStyle(fontSize: 11, color: YamabikoColors.greyText),
+        ),
+      ],
+    ),
+  );
+}
+
+String _fmtBytes(int b) {
+  if (b <= 0) return '0 B';
+  if (b < 1024) return '$b B';
+  if (b < 1024 * 1024) return '${(b / 1024).toStringAsFixed(1)} KB';
+  if (b < 1024 * 1024 * 1024)
+    return '${(b / (1024 * 1024)).toStringAsFixed(1)} MB';
+  return '${(b / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+}
+
+/// 多路径轨道: one row per multipath track the metrics endpoint reports.
+class _TracksCard extends StatelessWidget {
+  final StatsSnapshot? stats;
+  final bool connected;
+  const _TracksCard({required this.stats, required this.connected});
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final hops = connected && stats != null ? stats!.hops : const <HopStat>[];
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeader(
+            '多路径轨道',
+            trailing: connected
+                ? (hops.isEmpty ? '已连接' : '${hops.length} 路')
+                : '未运行',
+          ),
+          const SizedBox(height: 10),
+          if (hops.isEmpty)
+            Container(
+              height: 60,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: dark ? YamabikoColors.tileDark : YamabikoColors.tile,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                connected ? '正在采样…' : '连接后展示各路径实时延迟与丢包',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: YamabikoColors.greyText,
+                ),
+              ),
+            )
+          else
+            for (final h in hops)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  children: [
+                    Text(
+                      '轨道 ${h.hop}',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      '${h.minRttMs.toStringAsFixed(0)} ms',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      '丢包 ${h.lossPct.toStringAsFixed(1)}%',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: YamabikoColors.greyText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+}
+
 /// The lines the core logged while the last start failed (handshake retries
 /// and the reason it gave up), with a copy button for reporting them.
 void _showErrorLogs(BuildContext context, String logs) {
@@ -383,7 +565,11 @@ void _showErrorLogs(BuildContext context, String logs) {
         child: SingleChildScrollView(
           child: SelectableText(
             logs,
-            style: const TextStyle(fontSize: 11, fontFamily: 'monospace', height: 1.4),
+            style: const TextStyle(
+              fontSize: 11,
+              fontFamily: 'monospace',
+              height: 1.4,
+            ),
           ),
         ),
       ),

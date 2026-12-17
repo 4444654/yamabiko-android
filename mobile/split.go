@@ -15,8 +15,6 @@ import (
 	"net/netip"
 	"sort"
 	"sync"
-
-	"github.com/AFK-in-RL/yamabiko/internal/chnroute"
 )
 
 // splitDialer is the netstack dialer for rule mode.
@@ -50,14 +48,35 @@ func targetIPv4(target string) (netip.Addr, bool) {
 type ipSet struct{ ranges [][2]uint32 }
 
 var (
-	chinaOnce sync.Once
-	chinaSet  *ipSet
+	chinaMu  sync.RWMutex
+	chinaSet *ipSet
 )
 
-// chinaIPs is the chnroute list, parsed once.
+// chinaIPs is the rule book parsed, built on first use and rebuilt after a
+// refresh (resetChina).
 func chinaIPs() *ipSet {
-	chinaOnce.Do(func() { chinaSet = newIPSet(chnroute.CIDRs()) })
+	chinaMu.RLock()
+	s := chinaSet
+	chinaMu.RUnlock()
+	if s != nil {
+		return s
+	}
+	chinaMu.Lock()
+	defer chinaMu.Unlock()
+	if chinaSet == nil {
+		book.Lock()
+		list := book.cidrs
+		book.Unlock()
+		chinaSet = newIPSet(list)
+	}
 	return chinaSet
+}
+
+// resetChina drops the parsed set so the next lookup uses the current book.
+func resetChina() {
+	chinaMu.Lock()
+	chinaSet = nil
+	chinaMu.Unlock()
 }
 
 func newIPSet(cidrs []string) *ipSet {

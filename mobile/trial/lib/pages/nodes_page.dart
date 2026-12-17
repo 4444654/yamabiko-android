@@ -1,8 +1,10 @@
 // Yamabiko Android client — the 节点 (nodes) page.
 //
-// The list of servers the app can tunnel to. Tap one to make it the active
-// exit; the core restarts on it if it is already connected. Add a node by
-// pasting a `tsubasa://` share-link or filling the fields by hand.
+// The list of servers the app can tunnel to: tap the circle to make one the
+// active exit (the core restarts on it if it is already connected); swipe a
+// row left to delete it; the two buttons on the right copy its share link or
+// open its parameters. The "+" up in the corner imports a `tsubasa://` link or
+// adds a node by hand.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +13,7 @@ import '../app_state.dart';
 import '../main.dart';
 import '../models.dart';
 import '../widgets.dart';
+import 'import_page.dart';
 
 class NodesPage extends StatelessWidget {
   const NodesPage({super.key});
@@ -26,45 +29,91 @@ class NodesPage extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const PageHeader(title: '节点'),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 4,
-                ),
-                child: Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        '点按切换出口 · 长按编辑',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: YamabikoColors.greyText,
+              PageHeader(
+                title: '节点',
+                trailing: PopupMenuButton<String>(
+                  icon: Icon(Icons.add, color: YamabikoColors.green, size: 28),
+                  tooltip: '添加节点',
+                  onSelected: (v) {
+                    if (v == 'import') {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ImportNodePage(),
                         ),
+                      );
+                    } else {
+                      _showEditor(context, null);
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: 'import',
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.link,
+                            color: YamabikoColors.green,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          const Text('导入 tsubasa:// 链接'),
+                        ],
                       ),
                     ),
-                    FilledButton.tonalIcon(
-                      onPressed: () => _showEditor(context, null),
-                      icon: const Icon(Icons.add),
-                      label: const Text('添加'),
+                    PopupMenuItem(
+                      value: 'manual',
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.add,
+                            color: YamabikoColors.green,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          const Text('手动添加节点'),
+                        ],
+                      ),
                     ),
                   ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
+                child: Text(
+                  '已保存节点 (${s.nodes.length})',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: YamabikoColors.greyText,
+                  ),
                 ),
               ),
               Expanded(
                 child: s.nodes.isEmpty
                     ? const Center(
                         child: Text(
-                          '还没有节点，点「添加」',
+                          '还没有节点，点右上角「+」导入链接或手动添加',
                           style: TextStyle(color: YamabikoColors.greyText),
                         ),
                       )
                     : ListView.builder(
-                        padding: const EdgeInsets.only(top: 4, bottom: 28),
+                        padding: const EdgeInsets.only(top: 2, bottom: 12),
                         itemCount: s.nodes.length,
                         itemBuilder: (context, i) =>
                             _NodeRow(s: s, index: i, node: s.nodes[i]),
                       ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                child: Text(
+                  s.nodes.length <= 1
+                      ? '轻点选择节点，或点击操作按钮复制分享链接与编辑参数。'
+                      : '轻点选择节点，左滑可删除，或点击操作按钮复制分享链接与编辑参数。',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: YamabikoColors.greyText,
+                    height: 1.4,
+                  ),
+                ),
               ),
             ],
           ),
@@ -83,10 +132,22 @@ class _NodeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = index == s.activeIndex;
-    return AppCard(
-      padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
+    final card = AppCard(
+      padding: const EdgeInsets.fromLTRB(14, 14, 4, 14),
       child: Row(
         children: [
+          GestureDetector(
+            onTap: () => s.setActive(index),
+            behavior: HitTestBehavior.opaque,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: Icon(
+                active ? Icons.check_circle : Icons.radio_button_unchecked,
+                size: 22,
+                color: active ? YamabikoColors.green : YamabikoColors.greyText,
+              ),
+            ),
+          ),
           Expanded(
             child: GestureDetector(
               onTap: () => s.setActive(index),
@@ -97,25 +158,23 @@ class _NodeRow extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Expanded(
+                      Flexible(
                         child: Text(
                           node.name,
-                          style: TextStyle(
-                            fontSize: 18,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 17,
                             fontWeight: FontWeight.w700,
-                            color: active ? YamabikoColors.green : null,
                           ),
                         ),
                       ),
-                      if (active)
-                        const Icon(
-                          Icons.check_circle,
-                          color: YamabikoColors.green,
-                          size: 20,
-                        ),
+                      if (node.obfs) ...[
+                        const SizedBox(width: 6),
+                        const FeatureTag('QUIC', green: true),
+                      ],
                     ],
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
                   Text(
                     node.server,
                     style: const TextStyle(
@@ -124,36 +183,49 @@ class _NodeRow extends StatelessWidget {
                       color: YamabikoColors.greyText,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: node.featureTags
-                        .map((t) => FeatureTag(t, green: t == 'QUIC 伪装'))
-                        .toList(),
-                  ),
                 ],
               ),
             ),
           ),
           IconButton(
-            onPressed: () => _showEditor(context, index),
-            icon: const Icon(
-              Icons.edit_outlined,
+            tooltip: '复制分享链接',
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: node.toLink()));
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text('已复制「${node.name}」的分享链接')));
+            },
+            icon: Icon(
+              Icons.copy_outlined,
               size: 20,
-              color: YamabikoColors.greyText,
+              color: YamabikoColors.green,
             ),
           ),
           IconButton(
-            onPressed: s.nodes.length <= 1 ? null : () => s.removeNode(index),
-            icon: const Icon(
-              Icons.delete_outline,
-              size: 20,
-              color: YamabikoColors.greyText,
-            ),
+            tooltip: '编辑参数',
+            onPressed: () => _showEditor(context, index),
+            icon: Icon(Icons.tune, size: 20, color: YamabikoColors.green),
           ),
         ],
       ),
+    );
+    if (s.nodes.length <= 1) return card;
+    return Dismissible(
+      key: ValueKey('node-$index-${node.name}'),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.only(right: 24),
+        alignment: Alignment.centerRight,
+        decoration: BoxDecoration(
+          color: YamabikoColors.red,
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: const Icon(Icons.delete_outline, color: Colors.white),
+      ),
+      onDismissed: (_) => s.removeNode(index),
+      child: card,
     );
   }
 }
@@ -167,6 +239,7 @@ void _showEditor(BuildContext context, int? index) {
   final pwCtrl = TextEditingController(text: existing?.password ?? '');
   final linkCtrl = TextEditingController();
   final hopCtrl = TextEditingController(text: existing?.hop ?? '');
+  final sniCtrl = TextEditingController(text: existing?.sni ?? '');
   var obfs = existing?.obfs ?? true;
   var fec = existing?.fec ?? true;
   var paths = existing?.paths ?? 4;
@@ -219,6 +292,7 @@ void _showEditor(BuildContext context, int? index) {
                     serverCtrl.text = n.server;
                     pwCtrl.text = n.password;
                     hopCtrl.text = n.hop;
+                    sniCtrl.text = n.sni;
                     setSheetState(() {
                       obfs = n.obfs;
                       fec = n.fec;
@@ -259,6 +333,14 @@ void _showEditor(BuildContext context, int? index) {
                 controller: hopCtrl,
                 decoration: const InputDecoration(
                   labelText: '端口跳跃（可留空）',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: sniCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'SNI（TLS 域名，可留空）',
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -331,11 +413,12 @@ void _showEditor(BuildContext context, int? index) {
                     server: server,
                     password: pwCtrl.text,
                     obfs: obfs,
-                    obfsPrefix: obfs ? 'none' : 'none',
+                    obfsPrefix: existing?.obfsPrefix ?? 'none',
                     paths: paths,
                     transport: transport,
                     hop: hopCtrl.text.trim(),
                     fec: fec,
+                    sni: sniCtrl.text.trim(),
                   );
                   if (editing) {
                     s.updateNode(index, n);

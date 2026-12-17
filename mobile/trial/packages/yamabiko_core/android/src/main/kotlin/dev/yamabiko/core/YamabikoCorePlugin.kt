@@ -56,6 +56,10 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         appContext = binding.applicationContext
         channel = MethodChannel(binding.binaryMessenger, CHANNEL).also { it.setMethodCallHandler(this) }
+        try {
+            appContext?.filesDir?.absolutePath?.let { mobile.Mobile.setDataDir(it) }
+        } catch (_: Throwable) {
+        }
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -114,6 +118,8 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
                 result.success(true)
             }
             "vpnActive" -> result.success(vpnRunning)
+            "chnrouteInfo" -> result.success(mobile.Mobile.chnrouteInfo())
+            "updateChnroute" -> background(result) { mobile.Mobile.updateChnroute() }
             else -> result.notImplemented()
         }
     }

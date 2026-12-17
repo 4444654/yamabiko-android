@@ -32,7 +32,10 @@ class AppState extends ChangeNotifier {
   List<NodeConfig> nodes = [];
   int activeIndex = 0;
   SplitMode split = SplitMode.rule;
-  bool darkMode = false;
+  String themeMode = 'auto'; // auto | light | dark
+  String palette = 'yamabiko';
+  String chnrouteDate = '';
+  int chnrouteCount = 0;
   bool vpnEnabled = false; // whether the VpnService should run while connected
 
   // ---- live connection state ----
@@ -56,8 +59,9 @@ class AppState extends ChangeNotifier {
   bool _polling = false;
   int _misses = 0;
 
-  NodeConfig? get activeNode =>
-      (activeIndex >= 0 && activeIndex < nodes.length) ? nodes[activeIndex] : null;
+  NodeConfig? get activeNode => (activeIndex >= 0 && activeIndex < nodes.length)
+      ? nodes[activeIndex]
+      : null;
 
   bool get isConnected => conn == ConnState.connected;
   bool get isBusy => conn == ConnState.starting;
@@ -79,7 +83,9 @@ class AppState extends ChangeNotifier {
         // UDP first and falls back to TCP, so a network that drops UDP does
         // not end in a 20-second timeout.
         nodes = nodes
-            .map((n) => n.transport == 'udp' ? n.copyWith(transport: 'auto') : n)
+            .map(
+              (n) => n.transport == 'udp' ? n.copyWith(transport: 'auto') : n,
+            )
             .toList();
         // Links parsed before userInfo was decoded left the password
         // percent-encoded ("%E2%80%A6" instead of "…"): put it back.
@@ -103,8 +109,12 @@ class AppState extends ChangeNotifier {
     split = (sp.getString('split') ?? 'rule') == 'global'
         ? SplitMode.global
         : SplitMode.rule;
-    darkMode = sp.getBool('dark') ?? false;
+    themeMode =
+        sp.getString('theme') ??
+        ((sp.getBool('dark') ?? false) ? 'dark' : 'auto');
+    palette = sp.getString('palette') ?? 'yamabiko';
     vpnEnabled = sp.getBool('vpn') ?? true;
+    await _loadRuleBook();
     // Write the repairs above (auto transport, decoded passwords) back so the
     // next launch starts from a clean file.
     await _persist(sp);
@@ -124,7 +134,8 @@ class AppState extends ChangeNotifier {
     );
     await sp.setInt('active', activeIndex);
     await sp.setString('split', split == SplitMode.global ? 'global' : 'rule');
-    await sp.setBool('dark', darkMode);
+    await sp.setString('theme', themeMode);
+    await sp.setString('palette', palette);
     await sp.setBool('vpn', vpnEnabled);
   }
 
@@ -236,10 +247,43 @@ class AppState extends ChangeNotifier {
     if (conn == ConnState.connected) restart();
   }
 
-  void setDark(bool v) {
-    darkMode = v;
+  void setThemeMode(String v) {
+    if (themeMode == v) return;
+    themeMode = v;
     _persist();
     notifyListeners();
+  }
+
+  void setPalette(String v) {
+    if (palette == v) return;
+    palette = v;
+    _persist();
+    notifyListeners();
+  }
+
+  Future<void> _loadRuleBook() async {
+    try {
+      final info = await YamabikoCore.chnrouteInfo(); // "date|count"
+      final p = info.split('|');
+      chnrouteDate = p.isNotEmpty ? p[0] : '';
+      chnrouteCount = p.length > 1 ? (int.tryParse(p[1]) ?? 0) : 0;
+    } catch (_) {
+      chnrouteDate = '';
+      chnrouteCount = 0;
+    }
+  }
+
+  /// Fetch a fresh China CIDR list from APNIC. Returns "" on success, else
+  /// the reason it failed.
+  Future<String> refreshRuleBook() async {
+    try {
+      await YamabikoCore.updateChnroute();
+    } catch (e) {
+      return _cleanError(e.toString());
+    }
+    await _loadRuleBook();
+    notifyListeners();
+    return '';
   }
 
   void setVpn(bool v) {
@@ -267,7 +311,8 @@ class AppState extends ChangeNotifier {
   Future<void> removeNode(int index) async {
     if (index < 0 || index >= nodes.length) return;
     nodes.removeAt(index);
-    if (activeIndex >= nodes.length) activeIndex = nodes.isEmpty ? 0 : nodes.length - 1;
+    if (activeIndex >= nodes.length)
+      activeIndex = nodes.isEmpty ? 0 : nodes.length - 1;
     await _persist();
     notifyListeners();
   }
@@ -319,7 +364,9 @@ class AppState extends ChangeNotifier {
     try {
       final client = HttpClient()
         ..connectionTimeout = const Duration(seconds: 2);
-      final req = await client.getUrl(Uri.parse('http://${CoreAddresses.metrics}/'));
+      final req = await client.getUrl(
+        Uri.parse('http://${CoreAddresses.metrics}/'),
+      );
       final res = await req.close();
       if (res.statusCode == 200) {
         final body = await res.transform(utf8.decoder).join();
@@ -351,7 +398,9 @@ class AppState extends ChangeNotifier {
         final newDown = dDown * 8 / 1000 / dt;
         upKbps = upKbps * 0.4 + newUp * 0.6;
         downKbps = downKbps * 0.4 + newDown * 0.6;
-        speedHistory.add(SpeedPoint(now.millisecondsSinceEpoch / 1000, downKbps, upKbps));
+        speedHistory.add(
+          SpeedPoint(now.millisecondsSinceEpoch / 1000, downKbps, upKbps),
+        );
         if (speedHistory.length > _historyMax) {
           speedHistory.removeRange(0, speedHistory.length - _historyMax);
         }

@@ -34,8 +34,13 @@ String buildConfig(NodeConfig node, {required SplitMode split}) {
     ..writeln('tun-addr = "10.9.0.2/24"')
     ..writeln('paths = ${node.paths}')
     ..writeln('keepalive = "15s"')
-    ..writeln('reorder = true')
-    ..writeln('');
+    ..writeln('reorder = true');
+  if (node.sni.isNotEmpty) {
+    b
+      ..writeln('tcp-sni = "${node.sni}"')
+      ..writeln('tcp-insecure = true');
+  }
+  b.writeln('');
 
   // FEC: rebuild lost packets instead of waiting for retransmission.
   b
