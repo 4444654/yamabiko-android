@@ -59,6 +59,25 @@ class NodeConfig {
     return t;
   }
 
+  /// The inclusive (low, high) port range of 端口跳跃, or null when it is
+  /// unset or not a valid 「低-高」 range.
+  (int, int)? get hopRange {
+    final m = RegExp(r'^\s*(\d{1,5})\s*-\s*(\d{1,5})\s*$').firstMatch(hop);
+    if (m == null) return null;
+    final lo = int.parse(m.group(1)!);
+    final hi = int.parse(m.group(2)!);
+    if (lo < 1 || hi > 65535 || lo >= hi) return null;
+    return (lo, hi);
+  }
+
+  /// [server] with its port replaced by [port]; the host part is kept as
+  /// written (IPv6 brackets included).
+  String serverAt(int port) {
+    final i = server.lastIndexOf(':');
+    if (i <= 0) return server;
+    return '${server.substring(0, i)}:$port';
+  }
+
   /// Parses `tsubasa://密钥@主机:端口?obfs=quic&hop=15000-15999&sni=域名#名称`.
   static NodeConfig? fromLink(String raw) {
     final s = raw.trim();

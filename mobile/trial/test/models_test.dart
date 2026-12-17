@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yamabiko_trial/config.dart';
 import 'package:yamabiko_trial/models.dart';
 
 void main() {
@@ -88,6 +89,49 @@ void main() {
       );
       final b = NodeConfig.fromJson(n.toJson());
       expect(b.toJson(), n.toJson());
+    });
+  });
+
+  group('端口跳跃', () {
+    test('hopRange parses 低-高 and rejects junk', () {
+      const n = NodeConfig(
+        name: 'n',
+        server: '198.51.100.10:15300',
+        password: 'p',
+        hop: '15000-15999',
+      );
+      expect(n.hopRange, (15000, 15999));
+      expect(n.serverAt(15555), '198.51.100.10:15555');
+
+      const none = NodeConfig(name: 'n', server: 'h:1', password: 'p', hop: '');
+      expect(none.hopRange, isNull);
+
+      const bad = NodeConfig(
+        name: 'n',
+        server: 'h:1',
+        password: 'p',
+        hop: '15999-15000',
+      );
+      expect(bad.hopRange, isNull);
+      expect(bad.serverAt(1234), 'h:1234');
+    });
+
+    test('pickExit draws inside the range, else the server itself', () {
+      const n = NodeConfig(
+        name: 'n',
+        server: '198.51.100.10:15300',
+        password: 'p',
+        hop: '15000-15999',
+      );
+      for (var i = 0; i < 50; i++) {
+        final exit = pickExit(n);
+        final port = int.parse(exit.split(':').last);
+        expect(port, inInclusiveRange(15000, 15999));
+      }
+      const plain = NodeConfig(name: 'n', server: 'h:15300', password: 'p');
+      expect(pickExit(plain), 'h:15300');
+      final cfg = buildConfig(n, split: SplitMode.rule, exitPort: 15123);
+      expect(cfg, contains('exits = ["n=198.51.100.10:15123"]'));
     });
   });
 

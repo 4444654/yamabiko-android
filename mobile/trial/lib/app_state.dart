@@ -139,19 +139,31 @@ class AppState extends ChangeNotifier {
     lastError = '';
     errorLogs = '';
     notifyListeners();
-    final toml = buildConfig(node, split: split);
+    // 端口跳跃: with a range the exit port is drawn at random from it, and a
+    // timed-out attempt is tried once more with a fresh port — the path may
+    // drop just the port that was tried.
+    final tries = node.hopRange == null ? 1 : 2;
     try {
-      // A previous attempt may have left the system VPN up: the core's own
-      // tunnel would then loop back into it. Take it down first.
-      try {
-        await YamabikoCore.stopVpn();
-      } catch (_) {}
-      // A failed VPN hand-off leaves the core alive holding its listen port;
-      // end whatever is left so this start is a clean one.
-      try {
-        await YamabikoCore.stop();
-      } catch (_) {}
-      await YamabikoCore.start(toml);
+      for (var i = 0; i < tries; i++) {
+        final toml = buildConfig(node, split: split);
+        // A previous attempt may have left the system VPN up: the core's own
+        // tunnel would then loop back into it. Take it down first.
+        try {
+          await YamabikoCore.stopVpn();
+        } catch (_) {}
+        // A failed VPN hand-off leaves the core alive holding its listen
+        // port; end whatever is left so this start is a clean one.
+        try {
+          await YamabikoCore.stop();
+        } catch (_) {}
+        try {
+          await YamabikoCore.start(toml);
+          break;
+        } catch (e) {
+          final timedOut = e.toString().contains('did not come up');
+          if (!timedOut || i == tries - 1) rethrow;
+        }
+      }
       listening = await YamabikoCore.listening();
       conn = ConnState.connected;
       connectedAt = DateTime.now();
