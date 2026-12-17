@@ -3,6 +3,8 @@ package dev.yamabiko.core
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Handler
 import android.os.Looper
@@ -36,13 +38,16 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
             val res = pendingVpn
             pendingVpn = null
             if (res != null) {
-                main.post {
-                    if (resultCode == Activity.RESULT_OK) {
+                if (resultCode == Activity.RESULT_OK) {
+                    // Raise the tunnel, then answer once the interface is
+                    // really up: it appears a little after startService.
+                    Thread {
                         launchVpnService()
-                        res.success(true)
-                    } else {
-                        res.success(false)
-                    }
+                        val ok = waitVpnUp(5000)
+                        main.post { res.success(ok) }
+                    }.start()
+                } else {
+                    main.post { res.success(false) }
                 }
             }
             true
@@ -114,10 +119,13 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
             "version" -> result.success(mobile.Mobile.version())
             "startVpn" -> startVpn(call, result)
             "stopVpn" -> {
-                stopVpnService()
-                result.success(true)
+                // Off the platform thread: this waits the interface out.
+                Thread {
+                    stopVpnService()
+                    main.post { result.success(true) }
+                }.start()
             }
-            "vpnActive" -> result.success(vpnRunning)
+            "vpnActive" -> result.success(vpnUp())
             "chnrouteInfo" -> result.success(mobile.Mobile.chnrouteInfo())
             "updateChnroute" -> background(result) { mobile.Mobile.updateChnroute() }
             else -> result.notImplemented()
@@ -143,8 +151,11 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
         }
         if (prepare == null) {
             // already granted
-            launchVpnService()
-            result.success(true)
+            Thread {
+                launchVpnService()
+                val ok = waitVpnUp(5000)
+                main.post { result.success(ok) }
+            }.start()
             return
         }
         val act = activity
@@ -169,6 +180,49 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
         val ctx = appContext ?: return
         ctx.stopService(Intent().setClassName(ctx.packageName, "${ctx.packageName}.YamabikoVpnService"))
         vpnRunning = false
+        // Wait the interface out: a handshake socket opened while the TUN is
+        // still up takes the TUN's own address (172.19.0.1) and loops back
+        // into this app — the handshake then times out.
+        val deadline = System.currentTimeMillis() + 4000
+        while (System.currentTimeMillis() < deadline && vpnUp()) {
+            try {
+                Thread.sleep(30)
+            } catch (_: InterruptedException) {
+                break
+            }
+        }
+    }
+
+    /** Whether this app's own VPN is the active network. */
+    private fun vpnUp(): Boolean = vpnUpBy(android.os.Process.myUid())
+
+    /** Whether the active VPN network belongs to [uid] (any VPN when < 0). */
+    private fun vpnUpBy(uid: Int): Boolean {
+        val ctx = appContext ?: return false
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return false
+        val net = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return false
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            // A VPN not ours (another app's) must not count as ours.
+            return caps.ownerUid == uid
+        }
+        return true
+    }
+
+    /** Polls until [vpnUp] or [ms] passes; true when it came up. */
+    private fun waitVpnUp(ms: Long): Boolean {
+        val deadline = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < deadline) {
+            if (vpnUp()) return true
+            try {
+                Thread.sleep(30)
+            } catch (_: InterruptedException) {
+                break
+            }
+        }
+        return vpnUp()
     }
 
     // ---- helpers ----

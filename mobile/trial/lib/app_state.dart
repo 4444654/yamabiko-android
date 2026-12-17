@@ -189,7 +189,7 @@ class AppState extends ChangeNotifier {
           await YamabikoCore.stop();
         } catch (_) {}
         conn = ConnState.error;
-        lastError = '系统 VPN 未获授权 —— 再点「连接」并在弹窗里允许';
+        lastError = '系统 VPN 未获授权（或另一 VPN 正在运行）—— 再点「连接」并在弹窗里允许';
       }
       if (up) _startHop(node);
     } catch (e) {

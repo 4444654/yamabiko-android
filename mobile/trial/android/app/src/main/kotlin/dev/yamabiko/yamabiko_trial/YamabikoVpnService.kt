@@ -30,6 +30,12 @@ class YamabikoVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (running) return START_STICKY
+        // The previous session's native teardown may still be finishing; it
+        // must not stop the router this session is about to start.
+        try {
+            teardown?.join(3000)
+        } catch (_: InterruptedException) {
+        }
         val socks = intent?.getStringExtra(EXTRA_SOCKS) ?: "127.0.0.1:31980"
         val rule = intent?.getBooleanExtra(EXTRA_RULE, true) ?: true
 
@@ -84,20 +90,30 @@ class YamabikoVpnService : VpnService() {
 
     override fun onDestroy() {
         running = false
-        try {
-            TProxyService.TProxyStopService()
-        } catch (_: Throwable) {
-        }
-        try {
-            mobile.Mobile.stopRouter()
-        } catch (_: Throwable) {
-        }
-        try {
-            tun?.close()
-        } catch (_: Throwable) {
-        }
-        tun = null
+        // Let the system drop the interface first, so a dial made right
+        // after cannot loop into a tunnel that is on its way out.
         super.onDestroy()
+        val dead = tun
+        tun = null
+        // The hev stop joins its tunnel thread and can wait on live sockets:
+        // it must not sit in the system's teardown path, or the interface
+        // stays up and the next handshake takes the TUN's own address.
+        val t = Thread({
+            try {
+                TProxyService.TProxyStopService()
+            } catch (_: Throwable) {
+            }
+            try {
+                mobile.Mobile.stopRouter()
+            } catch (_: Throwable) {
+            }
+            try {
+                dead?.close()
+            } catch (_: Throwable) {
+            }
+        }, "yamabiko-vpn-teardown")
+        teardown = t
+        t.start()
     }
 
     private fun hevConfig(): String =
@@ -137,6 +153,7 @@ class YamabikoVpnService : VpnService() {
     }
 
     companion object {
+        @Volatile private var teardown: Thread? = null
         private const val EXTRA_SOCKS = "socks"
         private const val EXTRA_RULE = "rule"
         private const val TUN_V4 = "172.19.0.1"
