@@ -2,35 +2,117 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:yamabiko_trial/models.dart';
 
 void main() {
-  test('fromLink decodes a percent-encoded password in the link', () {
-    const pw = 'test-password';
-    final link = 'tsubasa://${Uri.encodeComponent(pw)}@203.0.113.45:15300'
-        '?transport=auto&obfs=quic&hop=15000-15999#HK-Example';
-    final n = NodeConfig.fromLink(link)!;
-    expect(n.password, pw);
-    expect(n.server, '203.0.113.45:15300');
-    expect(n.name, 'HK-Example');
-    expect(n.obfs, isTrue);
-    expect(n.hop, '15000-15999');
-    expect(n.transport, 'auto');
+  group('NodeConfig links', () {
+    test('parses a tsubasa:// share link', () {
+      final n = NodeConfig.fromLink(
+        'tsubasa://p%40ss@198.51.100.10:15300?obfs=quic&hop=15000-15999'
+        '&paths=4&sni=example.com#%E9%A6%99%E6%B8%AF%E8%8A%82%E7%82%B9',
+      );
+      expect(n, isNotNull);
+      expect(n!.name, '香港节点');
+      expect(n.server, '198.51.100.10:15300');
+      expect(n.password, 'p@ss');
+      expect(n.obfs, isTrue);
+      expect(n.obfsPrefix, 'none');
+      expect(n.hop, '15000-15999');
+      expect(n.paths, 4);
+      expect(n.sni, 'example.com');
+      expect(n.transport, 'auto');
+    });
+
+    test('toLink round-trips through fromLink', () {
+      const src = NodeConfig(
+        name: 'NL 节点',
+        server: '198.51.100.10:15300',
+        password: 'a@b:c/d?e=1&f#g',
+        hop: '15000-15999',
+        sni: 'example.org',
+        paths: 6,
+        transport: 'tcp',
+        obfsPrefix: 'tls',
+      );
+      final back = NodeConfig.fromLink(src.toLink());
+      expect(back, isNotNull);
+      expect(back!.name, src.name);
+      expect(back.server, src.server);
+      expect(back.password, src.password);
+      expect(back.hop, src.hop);
+      expect(back.sni, src.sni);
+      expect(back.paths, src.paths);
+      expect(back.transport, src.transport);
+      expect(back.obfsPrefix, src.obfsPrefix);
+    });
+
+    test('rejects malformed input', () {
+      expect(NodeConfig.fromLink(''), isNull);
+      expect(NodeConfig.fromLink('http://198.51.100.10:15300'), isNull);
+      expect(NodeConfig.fromLink('tsubasa://pw@198.51.100.10'), isNull);
+      expect(NodeConfig.fromLink('not a link'), isNull);
+    });
+
+    test('feature tags follow the options', () {
+      const n = NodeConfig(
+        name: 'n',
+        server: 'h:1',
+        password: 'p',
+        hop: '15000-15999',
+        paths: 4,
+      );
+      expect(n.featureTags, ['QUIC 伪装', '4 路并发', '端口跳跃', 'FEC']);
+
+      const quiet = NodeConfig(
+        name: 'n',
+        server: 'h:1',
+        password: 'p',
+        obfs: false,
+        fec: false,
+        paths: 1,
+      );
+      expect(quiet.featureTags, isEmpty);
+    });
+
+    test('json round-trips', () {
+      const n = NodeConfig(
+        name: 'n',
+        server: 'h:1',
+        password: 'p',
+        tunAddr: '10.9.0.2/24',
+        mtu: 1400,
+        obfs: false,
+        obfsPrefix: 'tls',
+        paths: 2,
+        transport: 'udp',
+        hop: '1-2',
+        fec: false,
+        sni: 'sni.example',
+      );
+      final b = NodeConfig.fromJson(n.toJson());
+      expect(b.toJson(), n.toJson());
+    });
   });
 
-  test('toLink round-trips a password with non-ASCII characters', () {
-    const n = NodeConfig(
-      name: 'HK-Example',
-      server: '203.0.113.45:15300',
-      password: 'test-password',
-      transport: 'auto',
-      hop: '15000-15999',
-    );
-    final back = NodeConfig.fromLink(n.toLink())!;
-    expect(back.password, n.password);
-    expect(back.transport, 'auto');
-    expect(back.hop, '15000-15999');
-  });
+  group('metrics', () {
+    test('decodes the metrics snapshot', () {
+      final s = StatsSnapshot.tryDecode('''{
+        "rtt_ms": 42.5, "min_rtt_ms": 30, "btlbw_mbps": 80,
+        "loss_pct": 0.5, "delivered": 1000, "recovered": 20,
+        "bytes_up": 100, "bytes_down": 900,
+        "secured": true, "max_wire": 1380,
+        "hops": [{"hop": 1, "min_rtt_ms": 30, "loss_pct": 0.1, "btlbw_mbps": 60}]
+      }''');
+      expect(s, isNotNull);
+      expect(s!.rttMs, 42.5);
+      expect(s.recovered, 20);
+      expect(s.maxWire, 1380);
+      expect(s.hops, hasLength(1));
+      expect(s.hops.first.minRttMs, 30);
+      expect(s.transportChannel, 'UDP · 已加密 · 1 跳');
+      expect(s.score, inInclusiveRange(0, 100));
+    });
 
-  test('an unknown transport falls back to auto', () {
-    final n = NodeConfig.fromJson({'transport': 'whatever'});
-    expect(n.transport, 'auto');
+    test('empty or broken metrics decode to null', () {
+      expect(StatsSnapshot.tryDecode(''), isNull);
+      expect(StatsSnapshot.tryDecode('not json'), isNull);
+    });
   });
 }

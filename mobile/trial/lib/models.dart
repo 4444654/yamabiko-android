@@ -1,34 +1,46 @@
-// Yamabiko Android client — data models.
+// Yamabiko Android client — node and metrics models.
 //
-// NodeConfig is one tsubasa exit the user can connect to. StatsSnapshot is one
-// reading from the core's local metrics endpoint (the JSON that tsubasa's
-// metrics package serves). The two together drive the run page.
+// A node is one tsubasa exit: name, server (host:port), the connection key
+// (password) and the transport options the iOS client's node form exposes.
 
 import 'dart:convert';
 
-enum ConnState { stopped, starting, connected, error }
-
+/// How destinations are sorted onto the direct path or the tunnel.
 enum SplitMode { rule, global }
 
-/// One server the app can tunnel to. Mirrors the fields a tsubasa share-link
-/// carries, so a `tsubasa://` link can be pasted in and parsed.
+String _normTransport(String? v) {
+  switch ((v ?? '').trim().toLowerCase()) {
+    case 'udp':
+      return 'udp';
+    case 'tcp':
+      return 'tcp';
+    case 'auto':
+      return 'auto';
+    default:
+      return 'auto';
+  }
+}
+
 class NodeConfig {
   final String name;
   final String server; // host:port
   final String password;
-  final bool obfs;
-  final String obfsPrefix; // "none" | "tls"
-  final int paths; // multipath sockets (端口跳跃 / 多路并发)
+  final String tunAddr; // 内网地址, "" = leave to the core's default
+  final int mtu; // 0 = leave to the core's default
+  final bool obfs; // 伪装协议 on
+  final String obfsPrefix; // 'none' (QUIC) | 'tls'
+  final int paths; // 多路径并发
   final String transport; // udp | tcp | auto
-  final String hop; // e.g. "15000-15999", shown as 端口跳跃
-  final bool fec;
-  final String sni; // TLS SNI to present (tcp-sni), "" = none
-  final String tunAddr; // inner address, e.g. "10.9.0.2/24", "" = default
+  final String hop; // 端口跳跃, e.g. "15000-15999"
+  final bool fec; // FEC on
+  final String sni; // TLS 域名 (SNI), "" = none
 
   const NodeConfig({
     required this.name,
     required this.server,
     required this.password,
+    this.tunAddr = '',
+    this.mtu = 0,
     this.obfs = true,
     this.obfsPrefix = 'none',
     this.paths = 4,
@@ -36,80 +48,83 @@ class NodeConfig {
     this.hop = '',
     this.fec = true,
     this.sni = '',
-    this.tunAddr = '',
   });
 
-  /// The feature chips the run page shows for this node.
+  /// The small tags under the name on the run page.
   List<String> get featureTags {
-    final tags = <String>[];
-    if (obfs) tags.add('QUIC 伪装');
-    if (paths > 1) tags.add('$paths 路并发');
-    if (hop.isNotEmpty) tags.add('端口跳跃');
-    if (fec) tags.add('FEC');
-    return tags;
+    final t = <String>[];
+    if (obfs) t.add(obfsPrefix == 'tls' ? 'TLS 伪装' : 'QUIC 伪装');
+    if (paths > 1) t.add('$paths 路并发');
+    if (hop.isNotEmpty) t.add('端口跳跃');
+    if (fec) t.add('FEC');
+    if (sni.isNotEmpty) t.add('SNI');
+    return t;
   }
 
-  static String _normTransport(String? v) {
-    final s = (v ?? '').trim().toLowerCase();
-    return (s == 'udp' || s == 'tcp' || s == 'auto') ? s : 'auto';
-  }
+  /// Parses `tsubasa://密钥@主机:端口?obfs=quic&hop=15000-15999&sni=域名#名称`.
+  static NodeConfig? fromLink(String raw) {
+    final s = raw.trim();
+    if (s.isEmpty || !s.toLowerCase().startsWith('tsubasa://')) return null;
+    final u = Uri.tryParse(s);
+    if (u == null || u.scheme.toLowerCase() != 'tsubasa') return null;
+    if (u.host.isEmpty || !u.hasPort) return null;
 
-  /// Parse a `tsubasa://password@host:port?obfs=..&transport=..&hop=..#name`
-  /// link. Returns null when it is not one.
-  static NodeConfig? fromLink(String link) {
-    link = link.trim();
-    if (!link.startsWith('tsubasa://')) return null;
+    // Uri.userInfo is percent-encoded; the key is whatever the server uses.
+    var pw = u.userInfo;
     try {
-      final u = Uri.parse(link);
-      if (u.host.isEmpty) return null;
-      // Uri.userInfo is percent-encoded (an "…" comes back as "%E2%80%A6"):
-      // decode it, or the tunnel is tried with the wrong password, the exit
-      // never answers, and Start ends in the 20-second timeout.
-      var password = '';
-      try {
-        password = Uri.decodeComponent(u.userInfo);
-      } catch (_) {
-        password = u.userInfo;
-      }
-      final q = u.queryParameters;
-      final obfsRaw = (q['obfs'] ?? '').toLowerCase();
-      final obfs = obfsRaw.isNotEmpty && obfsRaw != 'none';
-      final prefix = obfs ? (obfsRaw == 'tls' ? 'tls' : 'none') : 'none';
-      var name = u.fragment;
-      if (name.isEmpty) name = u.host;
-      return NodeConfig(
-        name: name,
-        server: '${u.host}:${u.port}',
-        password: password,
-        obfs: obfs,
-        obfsPrefix: prefix,
-        paths: int.tryParse(q['paths'] ?? '') ?? 4,
-        transport: _normTransport(q['transport']),
-        hop: q['hop'] ?? '',
-        fec: (q['fec'] ?? 'true').toLowerCase() != 'false',
-        sni: q['sni'] ?? '',
-      );
+      pw = Uri.decodeComponent(pw);
+    } catch (_) {}
+
+    final q = u.queryParameters;
+    final obfsRaw = (q['obfs'] ?? 'quic').toLowerCase();
+    String name;
+    try {
+      name = Uri.decodeComponent(u.fragment).trim();
     } catch (_) {
-      return null;
+      name = u.fragment.trim();
     }
+    final host = u.host.contains(':') ? '[${u.host}]' : u.host;
+
+    return NodeConfig(
+      name: name.isEmpty ? u.host : name,
+      server: '$host:${u.port}',
+      password: pw,
+      obfs:
+          !(obfsRaw == 'none' ||
+              obfsRaw == 'off' ||
+              obfsRaw == 'false' ||
+              obfsRaw == '0'),
+      obfsPrefix: obfsRaw == 'tls' ? 'tls' : 'none',
+      paths: (int.tryParse(q['paths'] ?? '') ?? 4).clamp(1, 8),
+      transport: _normTransport(q['transport']),
+      hop: (q['hop'] ?? '').trim(),
+      fec: (q['fec'] ?? 'true').toLowerCase() != 'false',
+      sni: (q['sni'] ?? '').trim(),
+      tunAddr: (q['tun'] ?? q['tunAddr'] ?? '').trim(),
+    );
   }
 
-  /// The share-link form, password included.
+  /// The share link for this node (the reverse of [fromLink]).
   String toLink() {
-    final q = <String, String>{'transport': transport};
-    if (obfs) q['obfs'] = obfsPrefix == 'tls' ? 'tls' : 'quic';
+    final i = server.lastIndexOf(':');
+    final host = i > 0
+        ? server.substring(0, i).replaceAll('[', '').replaceAll(']', '')
+        : server;
+    final port = i > 0 ? int.tryParse(server.substring(i + 1)) : null;
+    final q = <String, String>{};
+    q['obfs'] = obfs ? (obfsPrefix == 'tls' ? 'tls' : 'quic') : 'none';
+    if (transport != 'auto') q['transport'] = transport;
+    if (paths != 4) q['paths'] = '$paths';
     if (hop.isNotEmpty) q['hop'] = hop;
-    if (paths > 1) q['paths'] = '$paths';
     if (sni.isNotEmpty) q['sni'] = sni;
-    final colon = server.lastIndexOf(':');
-    final host = colon > 0 ? server.substring(0, colon) : server;
-    final port = colon > 0 ? int.tryParse(server.substring(colon + 1)) : null;
+    if (!fec) q['fec'] = 'false';
+    if (tunAddr.isNotEmpty) q['tun'] = tunAddr;
     return Uri(
       scheme: 'tsubasa',
-      userInfo: password,
+      userInfo: Uri.encodeComponent(password),
       host: host,
       port: port,
-      queryParameters: q,
+      queryParameters: q.isEmpty ? null : q,
       fragment: name,
     ).toString();
   }
@@ -118,6 +133,8 @@ class NodeConfig {
     'name': name,
     'server': server,
     'password': password,
+    'tunAddr': tunAddr,
+    'mtu': mtu,
     'obfs': obfs,
     'obfsPrefix': obfsPrefix,
     'paths': paths,
@@ -125,27 +142,29 @@ class NodeConfig {
     'hop': hop,
     'fec': fec,
     'sni': sni,
-    'tunAddr': tunAddr,
   };
 
   factory NodeConfig.fromJson(Map<String, dynamic> j) => NodeConfig(
     name: j['name'] as String? ?? '',
     server: j['server'] as String? ?? '',
     password: j['password'] as String? ?? '',
+    tunAddr: j['tunAddr'] as String? ?? '',
+    mtu: (j['mtu'] as num?)?.toInt() ?? 0,
     obfs: j['obfs'] as bool? ?? true,
     obfsPrefix: j['obfsPrefix'] as String? ?? 'none',
-    paths: j['paths'] as int? ?? 4,
+    paths: (j['paths'] as num?)?.toInt() ?? 4,
     transport: _normTransport(j['transport'] as String?),
     hop: j['hop'] as String? ?? '',
     fec: j['fec'] as bool? ?? true,
     sni: j['sni'] as String? ?? '',
-    tunAddr: j['tunAddr'] as String? ?? '',
   );
 
   NodeConfig copyWith({
     String? name,
     String? server,
     String? password,
+    String? tunAddr,
+    int? mtu,
     bool? obfs,
     String? obfsPrefix,
     int? paths,
@@ -153,11 +172,12 @@ class NodeConfig {
     String? hop,
     bool? fec,
     String? sni,
-    String? tunAddr,
   }) => NodeConfig(
     name: name ?? this.name,
     server: server ?? this.server,
     password: password ?? this.password,
+    tunAddr: tunAddr ?? this.tunAddr,
+    mtu: mtu ?? this.mtu,
     obfs: obfs ?? this.obfs,
     obfsPrefix: obfsPrefix ?? this.obfsPrefix,
     paths: paths ?? this.paths,
@@ -165,11 +185,10 @@ class NodeConfig {
     hop: hop ?? this.hop,
     fec: fec ?? this.fec,
     sni: sni ?? this.sni,
-    tunAddr: tunAddr ?? this.tunAddr,
   );
 }
 
-/// One hop's measurement, from the metrics endpoint's `hops` array.
+/// One path's measurement, from the metrics endpoint's `hops` array.
 class HopStat {
   final int hop;
   final double minRttMs;
@@ -181,6 +200,7 @@ class HopStat {
     required this.lossPct,
     required this.btlBwMbps,
   });
+
   factory HopStat.fromJson(Map<String, dynamic> j) => HopStat(
     hop: (j['hop'] as num?)?.toInt() ?? 0,
     minRttMs: (j['min_rtt_ms'] as num?)?.toDouble() ?? 0,
@@ -189,8 +209,7 @@ class HopStat {
   );
 }
 
-/// A reading from the core's metrics endpoint. Field names are exactly the JSON
-/// tsubasa's metrics package serves (see its `snapshot` struct).
+/// One snapshot of the metrics endpoint (`GET /` on the metrics listener).
 class StatsSnapshot {
   final double rttMs;
   final double minRttMs;
@@ -248,13 +267,12 @@ class StatsSnapshot {
   /// run page shows as 「N 分」. Lower loss and lower RTT score higher.
   int get score {
     if (lossPct <= 0 && rttMs <= 0) return 0;
-    double lossPart = (1 - (lossPct / 5.0)).clamp(0.0, 1.0); // 0% loss -> 1
-    double rttPart = (1 - (rttMs / 400.0)).clamp(0.0, 1.0); // 0ms -> 1
-    final s = (0.6 * lossPart + 0.4 * rttPart) * 100;
-    return s.clamp(0, 100).round();
+    final lossPart = (1 - (lossPct / 5.0)).clamp(0.0, 1.0);
+    final rttPart = (1 - (rttMs / 400.0)).clamp(0.0, 1.0);
+    return ((0.6 * lossPart + 0.4 * rttPart) * 100).clamp(0, 100).round();
   }
 
-  /// Transport channel label: the wire protocol and obfuscation in use.
+  /// e.g. "UDP · 已加密 · 1 跳".
   String get transportChannel {
     final proto = secured ? 'UDP · 已加密' : 'UDP';
     return hops.isEmpty ? proto : '$proto · ${hops.length} 跳';

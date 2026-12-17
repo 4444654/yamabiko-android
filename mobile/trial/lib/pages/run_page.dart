@@ -8,8 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
-import '../main.dart';
 import '../models.dart';
+import '../theme.dart';
 import '../widgets.dart';
 
 class RunPage extends StatelessWidget {
@@ -28,7 +28,7 @@ class RunPage extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const PageHeader(),
+              const PageHeader(title: 'Yamabiko', trailing: ThemeToggle()),
               Expanded(
                 child: ListView(
                   padding: const EdgeInsets.only(top: 4, bottom: 28),
@@ -39,8 +39,8 @@ class RunPage extends StatelessWidget {
                       _NodeCard(s: s, node: node),
                       _SplitCard(s: s),
                       _LossCard(s: s, stats: stats),
-                      _SpeedCard(s: s, stats: stats),
-                      _StatsRow(s: s, stats: stats, node: node),
+                      _SpeedCard(s: s),
+                      _StatsRow(s: s, stats: stats),
                       _TracksCard(stats: stats, connected: s.isConnected),
                     ],
                   ],
@@ -56,20 +56,18 @@ class RunPage extends StatelessWidget {
 
 class _NoNodeCard extends StatelessWidget {
   const _NoNodeCard();
+
   @override
   Widget build(BuildContext context) {
-    return AppCard(
+    return const AppCard(
       child: Column(
         children: [
-          const Text(
-            '还没有节点',
+          Text(
+            '尚未添加节点',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
           ),
-          const SizedBox(height: 6),
-          const Text(
-            '去「节点」页添加一个 tsubasa 节点',
-            style: TextStyle(color: YamabikoColors.greyText),
-          ),
+          SizedBox(height: 6),
+          Text('导入链接或手动添加', style: TextStyle(color: YamabikoColors.greyText)),
         ],
       ),
     );
@@ -168,18 +166,8 @@ class _NodeCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 16),
-          ConnectButton(
-            state: s.conn,
-            busy: s.isBusy,
-            onPressed: () {
-              if (s.isConnected) {
-                s.stop();
-              } else {
-                s.start();
-              }
-            },
-          ),
-          if (s.listening.isNotEmpty && s.isConnected) ...[
+          _ConnectButton(s: s),
+          if (s.isConnected && s.listening.isNotEmpty) ...[
             const SizedBox(height: 10),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -206,6 +194,63 @@ class _NodeCard extends StatelessWidget {
   }
 }
 
+/// The big pill: green 连接 (bolt) when idle, soft 断开连接 once up.
+class _ConnectButton extends StatelessWidget {
+  final AppState s;
+  const _ConnectButton({required this.s});
+
+  @override
+  Widget build(BuildContext context) {
+    final connected = s.isConnected;
+    final busy = s.isBusy;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+    );
+    if (connected) {
+      return SizedBox(
+        width: double.infinity,
+        height: 50,
+        child: FilledButton(
+          onPressed: s.stop,
+          style: FilledButton.styleFrom(
+            backgroundColor: YamabikoColors.greenSoft,
+            foregroundColor: YamabikoColors.green,
+            shape: shape,
+          ),
+          child: const Text(
+            '断开连接',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+        ),
+      );
+    }
+    return SizedBox(
+      width: double.infinity,
+      height: 50,
+      child: FilledButton.icon(
+        onPressed: busy ? null : s.start,
+        style: FilledButton.styleFrom(
+          backgroundColor: YamabikoColors.green,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: YamabikoColors.greenSoft,
+          shape: shape,
+        ),
+        icon: busy
+            ? const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.bolt),
+        label: Text(
+          busy ? '正在连接…' : '连接',
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
+      ),
+    );
+  }
+}
+
 class _SplitCard extends StatelessWidget {
   final AppState s;
   const _SplitCard({required this.s});
@@ -216,7 +261,12 @@ class _SplitCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SegmentedControl(value: s.split, onChanged: s.setSplit),
+          SectionHeader(
+            '分流策略',
+            trailing: s.split == SplitMode.global ? '全局模式' : '规则模式',
+          ),
+          const SizedBox(height: 14),
+          const SplitControl(),
           const SizedBox(height: 10),
           Text(
             s.split == SplitMode.global ? '全部流量走远端隧道' : '智能分流本地直连与远端隧道流量',
@@ -249,11 +299,16 @@ class _LossCard extends StatelessWidget {
       publicLoss = '${worst.toStringAsFixed(1)}%';
     }
     final recoveredPkts = stats != null ? stats!.recovered : 0;
-    final recovered = stats != null ? '$recoveredPkts 包' : '--';
+    final total = stats != null ? stats!.delivered + stats!.recovered : 0;
+    final recoveredPct = total > 0
+        ? '${(recoveredPkts * 100 / total).toStringAsFixed(1)}%'
+        : '0.0%';
+    final recovered = stats != null ? recoveredPct : '--';
     final residual = stats != null
         ? '${stats!.lossPct.toStringAsFixed(2)}%'
         : '--';
     final score = stats != null && connected ? '${stats!.score} 分' : '-- 分';
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -263,27 +318,19 @@ class _LossCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: MetricTile(
-                  label: '公网丢包',
-                  value: publicLoss,
-                  sub: '下行恢复前',
-                ),
+                child: MetricTile('公网丢包', value: publicLoss, sub: '下行恢复前'),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: MetricTile(
-                  label: 'FEC 补回',
+                  'FEC 补回',
                   value: recovered,
                   sub: '$recoveredPkts 包',
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: MetricTile(
-                  label: '应用层残余',
-                  value: residual,
-                  sub: '目标 ≤ 0.1%',
-                ),
+                child: MetricTile('应用层残余', value: residual, sub: '目标 ≤ 0.1%'),
               ),
             ],
           ),
@@ -291,9 +338,7 @@ class _LossCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
             decoration: BoxDecoration(
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? YamabikoColors.tileDark
-                  : YamabikoColors.tile,
+              color: dark ? YamabikoColors.tileDark : YamabikoColors.tile,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
@@ -354,8 +399,7 @@ String _fmtRate(double kbps) {
 
 class _SpeedCard extends StatelessWidget {
   final AppState s;
-  final StatsSnapshot? stats;
-  const _SpeedCard({required this.s, required this.stats});
+  const _SpeedCard({required this.s});
 
   @override
   Widget build(BuildContext context) {
@@ -401,8 +445,7 @@ class _SpeedCard extends StatelessWidget {
 class _StatsRow extends StatelessWidget {
   final AppState s;
   final StatsSnapshot? stats;
-  final NodeConfig node;
-  const _StatsRow({required this.s, required this.stats, required this.node});
+  const _StatsRow({required this.s, required this.stats});
 
   @override
   Widget build(BuildContext context) {
@@ -412,8 +455,8 @@ class _StatsRow extends StatelessWidget {
     final pmtu = st != null && st.maxWire > 0
         ? 'PMTU ${st.maxWire} B'
         : 'PMTU -- B';
-    final down = st != null ? _fmtBytes(st.bytesDown) : '0 B';
-    final up = st != null ? _fmtBytes(st.bytesUp) : '0 B';
+    final down = st != null ? formatBytes(st.bytesDown) : '0 B';
+    final up = st != null ? formatBytes(st.bytesUp) : '0 B';
     final on = s.isConnected;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -466,15 +509,6 @@ Widget _statTile(String label, String value, String sub) {
       ],
     ),
   );
-}
-
-String _fmtBytes(int b) {
-  if (b <= 0) return '0 B';
-  if (b < 1024) return '$b B';
-  if (b < 1024 * 1024) return '${(b / 1024).toStringAsFixed(1)} KB';
-  if (b < 1024 * 1024 * 1024)
-    return '${(b / (1024 * 1024)).toStringAsFixed(1)} MB';
-  return '${(b / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
 }
 
 /// 多路径轨道: one row per multipath track the metrics endpoint reports.

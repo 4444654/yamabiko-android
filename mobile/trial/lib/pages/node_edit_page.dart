@@ -1,19 +1,18 @@
-// Yamabiko Android client — the 添加节点 / 编辑节点 page.
-//
-// Mirrors the iOS client's add-node form: 基本配置 (名称, 服务器地址, 连接密钥)
-// and 高级网络选项 (伪装协议, 传输策略, 多路径并发, 端口跳跃, TLS 域名 (SNI),
-// 内网地址).
+// Yamabiko Android client — the 添加节点 / 编辑节点 form (iOS modal page).
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app_state.dart';
-import '../main.dart';
 import '../models.dart';
+import '../theme.dart';
+import '../widgets.dart';
 
 class NodeEditPage extends StatefulWidget {
-  /// null = add a new node; otherwise the index of the node to edit.
+  /// Index into AppState.nodes; null adds a new node.
   final int? index;
-  const NodeEditPage({super.key, this.index});
+  final NodeConfig? existing;
+  const NodeEditPage({super.key, this.index, this.existing});
 
   @override
   State<NodeEditPage> createState() => _NodeEditPageState();
@@ -22,109 +21,151 @@ class NodeEditPage extends StatefulWidget {
 class _NodeEditPageState extends State<NodeEditPage> {
   late final TextEditingController _name;
   late final TextEditingController _server;
-  late final TextEditingController _pw;
+  late final TextEditingController _pass;
   late final TextEditingController _hop;
   late final TextEditingController _sni;
   late final TextEditingController _tun;
 
-  late bool _obfs;
-  late String _obfsPrefix;
-  late int _paths;
-  late String _transport;
-  late bool _fec;
-  bool _showPw = false;
-  bool _advOpen = true;
+  String _obfs = 'quic'; // quic | tls | none
+  String _transport = 'auto'; // auto | udp | tcp
+  int _paths = 4;
+  bool _advOpen = false;
+  bool _obscure = true;
 
   bool get _editing => widget.index != null;
 
   @override
   void initState() {
     super.initState();
-    final s = AppState.instance;
-    final ex = _editing ? s.nodes[widget.index!] : null;
+    final ex = widget.existing;
     _name = TextEditingController(text: ex?.name ?? '');
     _server = TextEditingController(text: ex?.server ?? '');
-    _pw = TextEditingController(text: ex?.password ?? '');
+    _pass = TextEditingController(text: ex?.password ?? '');
     _hop = TextEditingController(text: ex?.hop ?? '15000-15999');
     _sni = TextEditingController(text: ex?.sni ?? '');
     _tun = TextEditingController(text: ex?.tunAddr ?? '');
-    _obfs = ex?.obfs ?? true;
-    _obfsPrefix = ex?.obfsPrefix ?? 'none';
-    _paths = ex?.paths ?? 4;
-    _transport = ex?.transport ?? 'auto';
-    _fec = ex?.fec ?? true;
+    if (ex != null) {
+      _obfs = !ex.obfs ? 'none' : (ex.obfsPrefix == 'tls' ? 'tls' : 'quic');
+      _transport = ex.transport;
+      _paths = ex.paths.clamp(1, 8);
+    }
   }
 
   @override
   void dispose() {
     _name.dispose();
     _server.dispose();
-    _pw.dispose();
+    _pass.dispose();
     _hop.dispose();
     _sni.dispose();
     _tun.dispose();
     super.dispose();
   }
 
-  void _save() {
-    final name = _name.text.trim();
+  void _toast(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _save() async {
     final server = _server.text.trim();
-    if (name.isEmpty || server.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('名称和服务器必填')));
+    final i = server.lastIndexOf(':');
+    final port = i > 0 ? int.tryParse(server.substring(i + 1)) : null;
+    if (i <= 0 || port == null || port < 1 || port > 65535) {
+      _toast('服务器地址必须为 主机:端口');
       return;
     }
+    final pw = _pass.text.trim();
+    if (pw.isEmpty) {
+      _toast('请填写连接密钥');
+      return;
+    }
+    final hop = _hop.text.trim();
+    if (hop.isNotEmpty && !RegExp(r'^\d{1,5}-\d{1,5}$').hasMatch(hop)) {
+      _toast('端口跳跃范围格式应为 起始端口-结束端口');
+      return;
+    }
+    var name = _name.text.trim();
+    if (name.isEmpty) name = server.substring(0, i);
     final n = NodeConfig(
       name: name,
       server: server,
-      password: _pw.text,
-      obfs: _obfs,
-      obfsPrefix: _obfsPrefix,
+      password: pw,
+      tunAddr: _tun.text.trim(),
+      mtu: widget.existing?.mtu ?? 0,
+      obfs: _obfs != 'none',
+      obfsPrefix: _obfs == 'tls' ? 'tls' : 'none',
       paths: _paths,
       transport: _transport,
-      hop: _hop.text.trim(),
-      fec: _fec,
+      hop: hop,
+      fec: widget.existing?.fec ?? true,
       sni: _sni.text.trim(),
-      tunAddr: _tun.text.trim(),
     );
     final s = AppState.instance;
     if (_editing) {
-      s.updateNode(widget.index!, n);
+      await s.updateNode(widget.index!, n);
     } else {
-      s.addNode(n);
+      await s.addNode(n);
     }
-    Navigator.of(context).pop();
+    if (mounted) Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final fill = dark ? YamabikoColors.cardDark : Colors.white;
     return Scaffold(
+      backgroundColor: dark ? YamabikoColors.fieldDark : YamabikoColors.field,
       appBar: AppBar(
-        leadingWidth: 72,
-        leading: TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
+        backgroundColor: dark ? YamabikoColors.fieldDark : YamabikoColors.field,
+        elevation: 0,
+        scrolledUnderElevation: 0,
         centerTitle: true,
         title: Text(
           _editing ? '编辑节点' : '添加节点',
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
         ),
-        actions: [TextButton(onPressed: _save, child: const Text('保存'))],
+        leading: TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text(
+            '取消',
+            style: TextStyle(fontSize: 15, color: YamabikoColors.greyText),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _save,
+            child: Text(
+              '保存',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: YamabikoColors.green,
+              ),
+            ),
+          ),
+        ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+        padding: const EdgeInsets.only(bottom: 32),
         children: [
-          const _GroupLabel('基本配置'),
-          _card(
-            fill: fill,
+          const Padding(
+            padding: EdgeInsets.fromLTRB(22, 12, 22, 6),
+            child: Text(
+              '基本配置',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: YamabikoColors.greyText,
+              ),
+            ),
+          ),
+          AppCard(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
             child: Column(
               children: [
                 TextField(
                   controller: _name,
                   decoration: const InputDecoration(
+                    labelText: '节点名称',
                     hintText: '节点名称（如 香港节点）',
                     border: InputBorder.none,
                   ),
@@ -133,41 +174,43 @@ class _NodeEditPageState extends State<NodeEditPage> {
                 TextField(
                   controller: _server,
                   keyboardType: TextInputType.url,
+                  autocorrect: false,
                   decoration: const InputDecoration(
+                    labelText: '服务器地址',
                     hintText: '服务器地址（主机或 IP:端口）',
                     border: InputBorder.none,
                   ),
                 ),
                 const Divider(height: 1),
                 TextField(
-                  controller: _pw,
-                  obscureText: !_showPw,
+                  controller: _pass,
+                  obscureText: _obscure,
+                  autocorrect: false,
+                  enableSuggestions: false,
                   decoration: InputDecoration(
-                    hintText: '连接密钥',
+                    labelText: '连接密钥',
                     border: InputBorder.none,
                     suffixIcon: IconButton(
                       icon: Icon(
-                        _showPw ? Icons.visibility_outlined : Icons.visibility,
+                        _obscure ? Icons.visibility_off : Icons.visibility,
                         color: YamabikoColors.green,
                         size: 20,
                       ),
-                      onPressed: () => setState(() => _showPw = !_showPw),
+                      onPressed: () => setState(() => _obscure = !_obscure),
                     ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 20),
-          _card(
-            fill: fill,
-            padding: EdgeInsets.zero,
+          AppCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
             child: Column(
               children: [
                 InkWell(
                   onTap: () => setState(() => _advOpen = !_advOpen),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
                     child: Row(
                       children: [
                         const Expanded(
@@ -181,8 +224,8 @@ class _NodeEditPageState extends State<NodeEditPage> {
                         ),
                         Icon(
                           _advOpen
-                              ? Icons.keyboard_arrow_up
-                              : Icons.keyboard_arrow_down,
+                              ? Icons.keyboard_arrow_down
+                              : Icons.keyboard_arrow_right,
                           color: YamabikoColors.green,
                         ),
                       ],
@@ -191,78 +234,74 @@ class _NodeEditPageState extends State<NodeEditPage> {
                 ),
                 if (_advOpen) ...[
                   const Divider(height: 1),
-                  _pickerRow(
-                    label: '伪装协议',
-                    value: !_obfs
-                        ? 'none'
-                        : (_obfsPrefix == 'tls' ? 'tls' : 'quic'),
-                    options: const {
-                      'quic': 'QUIC (推荐)',
-                      'tls': 'TLS',
-                      'none': '关闭',
-                    },
-                    onChanged: (v) => setState(() {
-                      _obfs = v != 'none';
-                      _obfsPrefix = v == 'tls' ? 'tls' : 'none';
-                    }),
+                  _choiceRow(
+                    context,
+                    '伪装协议',
+                    _obfsLabel,
+                    const ['quic', 'tls', 'none'],
+                    const ['QUIC (推荐)', 'TLS', '关闭'],
+                    (v) => setState(() => _obfs = v),
+                    _obfs,
                   ),
                   const Divider(height: 1),
-                  _pickerRow(
-                    label: '传输策略',
-                    value: _transport,
-                    options: const {
-                      'auto': '自动 (UDP 优先)',
-                      'udp': 'UDP',
-                      'tcp': 'TCP',
-                    },
-                    onChanged: (v) => setState(() => _transport = v),
+                  _choiceRow(
+                    context,
+                    '传输策略',
+                    _transportLabel,
+                    const ['auto', 'udp', 'tcp'],
+                    const ['自动 (UDP 优先)', 'UDP', 'TCP'],
+                    (v) => setState(() => _transport = v),
+                    _transport,
                   ),
                   const Divider(height: 1),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Row(
                       children: [
                         Expanded(
                           child: Text(
                             '多路径并发：$_paths 路',
-                            style: const TextStyle(fontSize: 14),
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ),
-                        IconButton(
-                          onPressed: _paths > 1
-                              ? () => setState(() => _paths -= 1)
-                              : null,
-                          icon: const Icon(Icons.remove),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        IconButton(
-                          onPressed: _paths < 8
-                              ? () => setState(() => _paths += 1)
-                              : null,
-                          icon: const Icon(Icons.add),
-                          visualDensity: VisualDensity.compact,
-                        ),
+                        _stepBtn(Icons.remove, () {
+                          if (_paths > 1) setState(() => _paths--);
+                        }),
+                        const SizedBox(width: 8),
+                        _stepBtn(Icons.add, () {
+                          if (_paths < 8) setState(() => _paths++);
+                        }),
                       ],
                     ),
                   ),
                   const Divider(height: 1),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.only(top: 2),
                     child: Row(
                       children: [
-                        const Text('端口跳跃', style: TextStyle(fontSize: 14)),
-                        const SizedBox(width: 16),
-                        Expanded(
+                        const Expanded(
+                          child: Text(
+                            '端口跳跃',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 150,
                           child: TextField(
                             controller: _hop,
                             textAlign: TextAlign.right,
+                            keyboardType: TextInputType.text,
+                            autocorrect: false,
                             decoration: const InputDecoration(
-                              hintText: '15000-15999',
-                              hintStyle: TextStyle(
-                                fontSize: 14,
-                                color: YamabikoColors.greyText,
-                              ),
+                              hintText: '如 15000-15999',
                               border: InputBorder.none,
+                              isDense: true,
                             ),
                           ),
                         ),
@@ -270,57 +309,25 @@ class _NodeEditPageState extends State<NodeEditPage> {
                     ),
                   ),
                   const Divider(height: 1),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      children: [
-                        const Text(
-                          'TLS 域名 (SNI)',
-                          style: TextStyle(fontSize: 14),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: TextField(
-                            controller: _sni,
-                            textAlign: TextAlign.right,
-                            decoration: const InputDecoration(
-                              hintText: '可选，TCP 回落校验',
-                              hintStyle: TextStyle(
-                                fontSize: 14,
-                                color: YamabikoColors.greyText,
-                              ),
-                              border: InputBorder.none,
-                            ),
-                          ),
-                        ),
-                      ],
+                  TextField(
+                    controller: _sni,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                      labelText: 'TLS 域名 (SNI)',
+                      hintText: '可选，TCP 回落校验',
+                      border: InputBorder.none,
                     ),
                   ),
                   const Divider(height: 1),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      children: [
-                        const Text('内网地址', style: TextStyle(fontSize: 14)),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: TextField(
-                            controller: _tun,
-                            textAlign: TextAlign.right,
-                            decoration: const InputDecoration(
-                              hintText: '留空自动分配',
-                              hintStyle: TextStyle(
-                                fontSize: 14,
-                                color: YamabikoColors.greyText,
-                              ),
-                              border: InputBorder.none,
-                            ),
-                          ),
-                        ),
-                      ],
+                  TextField(
+                    controller: _tun,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                      labelText: '内网地址',
+                      hintText: '留空自动分配',
+                      border: InputBorder.none,
                     ),
                   ),
-                  const SizedBox(height: 4),
                 ],
               ],
             ),
@@ -330,73 +337,88 @@ class _NodeEditPageState extends State<NodeEditPage> {
     );
   }
 
-  Widget _card({
-    required Color fill,
-    required Widget child,
-    EdgeInsets? padding,
-  }) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding:
-          padding ?? const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: dark ? YamabikoColors.tileDark : const Color(0xFFE8E8EC),
+  String get _obfsLabel =>
+      _obfs == 'quic' ? 'QUIC (推荐)' : (_obfs == 'tls' ? 'TLS' : '关闭');
+
+  String get _transportLabel => _transport == 'auto'
+      ? '自动 (UDP 优先)'
+      : (_transport == 'udp' ? 'UDP' : 'TCP');
+
+  Widget _stepBtn(IconData icon, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        width: 30,
+        height: 30,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: YamabikoColors.greenSoft,
+          borderRadius: BorderRadius.circular(8),
         ),
+        child: Icon(icon, size: 16, color: YamabikoColors.green),
       ),
-      child: child,
     );
   }
 
-  Widget _pickerRow({
-    required String label,
-    required String value,
-    required Map<String, String> options,
-    required ValueChanged<String> onChanged,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 2, 8, 2),
-      child: Row(
-        children: [
-          Expanded(child: Text(label, style: const TextStyle(fontSize: 14))),
-          DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: value,
-              isDense: true,
-              icon: const SizedBox.shrink(),
-              style: TextStyle(fontSize: 14, color: YamabikoColors.green),
-              items: [
-                for (final e in options.entries)
-                  DropdownMenuItem(value: e.key, child: Text(e.value)),
+  Widget _choiceRow(
+    BuildContext context,
+    String label,
+    String value,
+    List<String> values,
+    List<String> labels,
+    ValueChanged<String> onPick,
+    String current,
+  ) {
+    return InkWell(
+      onTap: () async {
+        final picked = await showModalBottomSheet<String>(
+          context: context,
+          builder: (ctx) => SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < values.length; i++)
+                  ListTile(
+                    title: Text(labels[i]),
+                    trailing: values[i] == current
+                        ? Icon(Icons.check, color: YamabikoColors.green)
+                        : null,
+                    onTap: () => Navigator.of(ctx).pop(values[i]),
+                  ),
               ],
-              onChanged: (v) {
-                if (v != null) onChanged(v);
-              },
             ),
           ),
-          Icon(Icons.unfold_more, size: 16, color: YamabikoColors.green),
-        ],
-      ),
-    );
-  }
-}
-
-class _GroupLabel extends StatelessWidget {
-  final String text;
-  const _GroupLabel(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 13,
-          color: YamabikoColors.greyText,
-          fontWeight: FontWeight.w600,
+        );
+        if (picked != null) onPick(picked);
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            Text(
+              value,
+              style: const TextStyle(
+                fontSize: 14,
+                color: YamabikoColors.greyText,
+              ),
+            ),
+            const SizedBox(width: 4),
+            const Icon(
+              Icons.chevron_right,
+              size: 18,
+              color: YamabikoColors.greyText,
+            ),
+          ],
         ),
       ),
     );

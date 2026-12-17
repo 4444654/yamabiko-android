@@ -1,14 +1,12 @@
-// Yamabiko Android client — the 导入节点 (import a node) page.
-//
-// Paste a `tsubasa://` share link (or pull it from the clipboard), optionally
-// give the node a name of your own, and 导入 adds it to the list.
+// Yamabiko Android client — the 导入节点 (import) page.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
-import '../main.dart';
 import '../models.dart';
+import '../theme.dart';
+import '../widgets.dart';
 
 class ImportNodePage extends StatefulWidget {
   const ImportNodePage({super.key});
@@ -18,135 +16,174 @@ class ImportNodePage extends StatefulWidget {
 }
 
 class _ImportNodePageState extends State<ImportNodePage> {
-  final _linkCtrl = TextEditingController();
-  final _nameCtrl = TextEditingController();
+  final TextEditingController _link = TextEditingController();
+  final TextEditingController _remark = TextEditingController();
 
   @override
   void dispose() {
-    _linkCtrl.dispose();
-    _nameCtrl.dispose();
+    _link.dispose();
+    _remark.dispose();
     super.dispose();
   }
 
-  bool get _canImport => _linkCtrl.text.trim().isNotEmpty;
-
-  Future<void> _paste() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text?.trim() ?? '';
-    if (text.isEmpty) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('剪贴板里没有文本')));
-      return;
-    }
-    setState(() => _linkCtrl.text = text);
+  void _toast(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  void _import() {
-    final n = NodeConfig.fromLink(_linkCtrl.text);
-    if (n == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('链接无法解析')));
+  Future<void> _paste() async {
+    final data = await Clipboard.getData('text/plain');
+    final text = data?.text?.trim() ?? '';
+    if (text.isEmpty) {
+      _toast('剪贴板为空');
       return;
     }
-    final name = _nameCtrl.text.trim();
-    AppState.instance.addNode(name.isEmpty ? n : n.copyWith(name: name));
-    Navigator.of(context).pop();
+    setState(() => _link.text = text);
+  }
+
+  Future<void> _import() async {
+    final raw = _link.text.trim();
+    if (raw.isEmpty) {
+      _toast('请输入 tsubasa:// 节点链接或 主机:端口');
+      return;
+    }
+    // Accept a bare host:port too: it is what a server hands out first.
+    var toParse = raw;
+    if (!raw.contains('://') && raw.contains(':')) {
+      // Bare host:port needs a key to be a node; tell the user what is missing.
+      _toast('无效的 tsubasa:// 链接');
+      return;
+    }
+    if (!raw.contains('://')) {
+      _toast('无效的 tsubasa:// 链接');
+      return;
+    }
+    final n = NodeConfig.fromLink(toParse);
+    if (n == null) {
+      _toast('无效的 tsubasa:// 链接');
+      return;
+    }
+    final remark = _remark.text.trim();
+    final node = remark.isEmpty ? n : n.copyWith(name: remark);
+    await AppState.instance.addNode(node);
+    if (mounted) Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final fieldFill = dark ? YamabikoColors.cardDark : Colors.white;
+    final canImport = _link.text.trim().isNotEmpty;
     return Scaffold(
+      backgroundColor: dark ? YamabikoColors.fieldDark : YamabikoColors.field,
       appBar: AppBar(
-        leadingWidth: 72,
-        leading: TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
+        backgroundColor: dark ? YamabikoColors.fieldDark : YamabikoColors.field,
+        elevation: 0,
+        scrolledUnderElevation: 0,
         centerTitle: true,
         title: const Text(
           '导入节点',
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
         ),
+        leading: TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text(
+            '取消',
+            style: TextStyle(fontSize: 15, color: YamabikoColors.greyText),
+          ),
+        ),
         actions: [
           TextButton(
-            onPressed: _canImport ? _import : null,
-            child: const Text('导入'),
+            onPressed: canImport ? _import : null,
+            child: Text(
+              '导入',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: canImport
+                    ? YamabikoColors.green
+                    : YamabikoColors.greyText,
+              ),
+            ),
           ),
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+        padding: const EdgeInsets.only(bottom: 32),
         children: [
-          Row(
-            children: [
-              const Text(
-                '节点链接',
-                style: TextStyle(fontSize: 13, color: YamabikoColors.greyText),
-              ),
-              const Spacer(),
-              TextButton.icon(
-                onPressed: _paste,
-                icon: const Icon(Icons.content_paste, size: 16),
-                label: const Text('从剪贴板粘贴'),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  foregroundColor: YamabikoColors.green,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 12, 12, 6),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    '节点链接',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: YamabikoColors.greyText,
+                    ),
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          TextField(
-            controller: _linkCtrl,
-            onChanged: (_) => setState(() {}),
-            maxLines: 4,
-            minLines: 3,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-            decoration: InputDecoration(
-              filled: true,
-              fillColor: fieldFill,
-              hintText: 'tsubasa://密钥@主机:端口?obfs=quic&hop=…&sni=域名#名称',
-              hintStyle: const TextStyle(
-                fontSize: 12,
-                color: YamabikoColors.greyText,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide.none,
-              ),
+                TextButton(
+                  onPressed: _paste,
+                  child: Text(
+                    '从剪贴板粘贴',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: YamabikoColors.green,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
-          const Text(
-            '支持 tsubasa://密钥@主机:端口?obfs=quic&hop=15000-15999&sni=域名#名称',
-            style: TextStyle(
-              fontSize: 12,
-              color: YamabikoColors.greyText,
-              height: 1.4,
+          AppCard(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: _link,
+                  maxLines: 4,
+                  minLines: 3,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    border: InputBorder.none,
+                    hintText: 'tsubasa://…',
+                  ),
+                ),
+                Text(
+                  '支持 tsubasa://密钥@主机:端口?\n'
+                  'obfs=quic&hop=15000-15999&sni=域名#名称',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: YamabikoColors.greyText,
+                    height: 1.4,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 24),
-          const Text(
-            '备注名称 (可选)',
-            style: TextStyle(fontSize: 13, color: YamabikoColors.greyText),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _nameCtrl,
-            decoration: InputDecoration(
-              filled: true,
-              fillColor: fieldFill,
-              hintText: '留空自动读取链接中的名称',
-              hintStyle: const TextStyle(
+          const Padding(
+            padding: EdgeInsets.fromLTRB(22, 16, 22, 6),
+            child: Text(
+              '备注名称（可选）',
+              style: TextStyle(
                 fontSize: 13,
+                fontWeight: FontWeight.w600,
                 color: YamabikoColors.greyText,
               ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide.none,
+            ),
+          ),
+          AppCard(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: TextField(
+              controller: _remark,
+              decoration: const InputDecoration(
+                hintText: '留空自动读取链接中的名称',
+                border: InputBorder.none,
               ),
             ),
           ),

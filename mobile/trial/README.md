@@ -24,8 +24,9 @@ iOS trial does not have:
   loss-counter stats, rate chart, latency / channel / PMTU / counters, per-hop
   tracks, theme (自动 / 浅色 / 深色 + six Shinkansen accent palettes), the
   chnRoute rule book's date and size with 立即更新 (Loyalsoldier/geoip cn.txt,
-  4,139 IPv4 CIDRs, refreshed every 7 days; `mobile/chnroute.go`), VPN toggle,
-  diagnostics log.
+  4,139 IPv4 CIDRs, refreshed every 7 days; `mobile/chnroute.go`) and the
+  诊断日志 page. Screens, wording and layout follow the iOS client
+  (Yamabiko 2.0.0): 运行 / 节点 / 设置, 添加节点 form, 导入节点 page.
 
 `packages/yamabiko_core/android/` is the plugin's Android platform: a Kotlin
 MethodChannel bridge (`YamabikoCorePlugin.kt`) to the core, plus

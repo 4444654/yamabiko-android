@@ -2,8 +2,8 @@
 //
 // One ChangeNotifier the whole UI listens to. It owns the node list (persisted
 // with shared_preferences), the connection lifecycle (start/stop the Go core
-// through the yamabiko_core plugin), and a poller that reads the core's local
-// metrics endpoint to drive the run page's loss / FEC / speed / latency figures.
+// through the yamabiko_core plugin), the chnRoute rule book, and a poller that
+// reads the core's local metrics endpoint to drive the run page's figures.
 
 import 'dart:async';
 import 'dart:convert';
@@ -24,6 +24,8 @@ class SpeedPoint {
   const SpeedPoint(this.t, this.downKbps, this.upKbps);
 }
 
+enum ConnState { stopped, starting, connected, error }
+
 class AppState extends ChangeNotifier {
   AppState._();
   static final AppState instance = AppState._();
@@ -34,16 +36,18 @@ class AppState extends ChangeNotifier {
   SplitMode split = SplitMode.rule;
   String themeMode = 'auto'; // auto | light | dark
   String palette = 'yamabiko';
+
+  // ---- rule book ----
   String chnrouteDate = '';
   int chnrouteCount = 0;
-  bool vpnEnabled = false; // whether the VpnService should run while connected
 
   // ---- live connection state ----
   ConnState conn = ConnState.stopped;
   String lastError = '';
   String errorLogs = ''; // what the core logged while the last start failed
-  String listening = '';
+  String listening = ''; // e.g. "127.0.0.1:31980"
   String version = '';
+  String logBuf = ''; // 诊断日志 accumulated from the core's ring
 
   // ---- metrics ----
   StatsSnapshot? stats;
@@ -57,7 +61,6 @@ class AppState extends ChangeNotifier {
   int _lastBytesDown = 0;
   DateTime? _lastSample;
   bool _polling = false;
-  int _misses = 0;
 
   NodeConfig? get activeNode => (activeIndex >= 0 && activeIndex < nodes.length)
       ? nodes[activeIndex]
@@ -68,8 +71,6 @@ class AppState extends ChangeNotifier {
 
   // ---------------------------------------------------------------- lifecycle
 
-  /// Load persisted state. A fresh install starts with no nodes; the user
-  /// adds them (tsubasa:// link or the editor) on the 节点 page.
   Future<void> load() async {
     final sp = await SharedPreferences.getInstance();
     final raw = sp.getString('nodes');
@@ -79,25 +80,6 @@ class AppState extends ChangeNotifier {
         nodes = list
             .map((e) => NodeConfig.fromJson(e as Map<String, dynamic>))
             .toList();
-        // "udp" was the old default for every imported link. "auto" keeps
-        // UDP first and falls back to TCP, so a network that drops UDP does
-        // not end in a 20-second timeout.
-        nodes = nodes
-            .map(
-              (n) => n.transport == 'udp' ? n.copyWith(transport: 'auto') : n,
-            )
-            .toList();
-        // Links parsed before userInfo was decoded left the password
-        // percent-encoded ("%E2%80%A6" instead of "…"): put it back.
-        nodes = nodes.map((n) {
-          if (!n.password.contains('%')) return n;
-          try {
-            final d = Uri.decodeComponent(n.password);
-            return d.isEmpty ? n : n.copyWith(password: d);
-          } catch (_) {
-            return n;
-          }
-        }).toList();
       } catch (_) {
         nodes = <NodeConfig>[];
       }
@@ -109,22 +91,16 @@ class AppState extends ChangeNotifier {
     split = (sp.getString('split') ?? 'rule') == 'global'
         ? SplitMode.global
         : SplitMode.rule;
-    themeMode =
-        sp.getString('theme') ??
-        ((sp.getBool('dark') ?? false) ? 'dark' : 'auto');
+    themeMode = sp.getString('theme') ?? 'auto';
     palette = sp.getString('palette') ?? 'yamabiko';
-    vpnEnabled = sp.getBool('vpn') ?? true;
     await _loadRuleBook();
     _autoRefreshRuleBook();
-    // Write the repairs above (auto transport, decoded passwords) back so the
-    // next launch starts from a clean file.
-    await _persist(sp);
+    notifyListeners();
     try {
       version = await YamabikoCore.version();
     } catch (_) {
       version = '';
     }
-    notifyListeners();
   }
 
   Future<void> _persist([SharedPreferences? sp]) async {
@@ -137,10 +113,7 @@ class AppState extends ChangeNotifier {
     await sp.setString('split', split == SplitMode.global ? 'global' : 'rule');
     await sp.setString('theme', themeMode);
     await sp.setString('palette', palette);
-    await sp.setBool('vpn', vpnEnabled);
   }
-
-  // ---------------------------------------------------------------- connection
 
   Future<void> start() async {
     final node = activeNode;
@@ -167,26 +140,24 @@ class AppState extends ChangeNotifier {
       conn = ConnState.connected;
       _resetMetrics();
       _startPolling();
-      // Feed the proxy all of the phone's traffic when the VPN is on.
-      if (vpnEnabled) {
-        var up = false;
+      // Feed the proxy all of the phone's traffic through the system VPN.
+      var up = false;
+      try {
+        up = await YamabikoCore.startVpn(
+          CoreAddresses.socksListen,
+          rule: split == SplitMode.rule,
+        );
+      } catch (_) {
+        up = false;
+      }
+      if (!up) {
+        // No system VPN, no tunnel: end the core (it holds its port) so a
+        // retry starts from a clean state.
         try {
-          up = await YamabikoCore.startVpn(
-            CoreAddresses.socksListen,
-            rule: split == SplitMode.rule,
-          );
-        } catch (_) {
-          up = false;
-        }
-        if (!up) {
-          // No system VPN, no tunnel: end the core (it holds its port) so
-          // 重新连接 starts from a clean state.
-          try {
-            await YamabikoCore.stop();
-          } catch (_) {}
-          conn = ConnState.error;
-          lastError = '系统 VPN 未获授权 —— 再点「重新连接」并在弹窗里允许';
-        }
+          await YamabikoCore.stop();
+        } catch (_) {}
+        conn = ConnState.error;
+        lastError = '系统 VPN 未获授权 —— 再点「连接」并在弹窗里允许';
       }
     } catch (e) {
       conn = ConnState.error;
@@ -224,12 +195,38 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Restart the core with a new node or a new split mode.
   Future<void> restart() async {
     if (conn == ConnState.connected || conn == ConnState.starting) {
       await stop();
       await start();
     }
+  }
+
+  // ---------------------------------------------------------------- node edits
+
+  Future<void> addNode(NodeConfig n) async {
+    nodes.add(n);
+    if (nodes.length == 1) activeIndex = 0;
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> updateNode(int index, NodeConfig n) async {
+    if (index < 0 || index >= nodes.length) return;
+    nodes[index] = n;
+    await _persist();
+    notifyListeners();
+    if (index == activeIndex && conn == ConnState.connected) restart();
+  }
+
+  Future<void> removeNode(int index) async {
+    if (index < 0 || index >= nodes.length) return;
+    nodes.removeAt(index);
+    if (activeIndex >= nodes.length) {
+      activeIndex = nodes.isEmpty ? 0 : nodes.length - 1;
+    }
+    await _persist();
+    notifyListeners();
   }
 
   void setActive(int index) {
@@ -239,6 +236,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     if (conn == ConnState.connected) restart();
   }
+
+  // ------------------------------------------------------------- preferences
 
   void setSplit(SplitMode mode) {
     if (mode == split) return;
@@ -261,6 +260,8 @@ class AppState extends ChangeNotifier {
     _persist();
     notifyListeners();
   }
+
+  // --------------------------------------------------------------- rule book
 
   Future<void> _loadRuleBook() async {
     try {
@@ -306,48 +307,26 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
-  void setVpn(bool v) {
-    vpnEnabled = v;
-    _persist();
+  // ---------------------------------------------------------------- log book
+
+  /// Pulls what the core logged since the last call into [logBuf], the
+  /// buffer the 诊断日志 page shows.
+  Future<String> pullLogs() async {
+    try {
+      final fresh = await YamabikoCore.logs();
+      if (fresh.trim().isNotEmpty) {
+        final joined = logBuf.isEmpty ? fresh : '$logBuf\n$fresh';
+        final lines = joined.split('\n');
+        logBuf = lines.length <= 500
+            ? joined
+            : lines.sublist(lines.length - 500).join('\n');
+      }
+    } catch (_) {}
     notifyListeners();
+    return logBuf;
   }
 
-  // ---------------------------------------------------------------- node edits
-
-  Future<void> addNode(NodeConfig n) async {
-    nodes.add(n);
-    await _persist();
-    notifyListeners();
-  }
-
-  Future<void> updateNode(int index, NodeConfig n) async {
-    if (index < 0 || index >= nodes.length) return;
-    nodes[index] = n;
-    await _persist();
-    notifyListeners();
-    if (index == activeIndex && conn == ConnState.connected) restart();
-  }
-
-  Future<void> removeNode(int index) async {
-    if (index < 0 || index >= nodes.length) return;
-    nodes.removeAt(index);
-    if (activeIndex >= nodes.length)
-      activeIndex = nodes.isEmpty ? 0 : nodes.length - 1;
-    await _persist();
-    notifyListeners();
-  }
-
-  // ---------------------------------------------------------------- metrics
-
-  void _resetMetrics() {
-    _lastBytesUp = 0;
-    _lastBytesDown = 0;
-    _lastSample = null;
-    _misses = 0;
-    downKbps = 0;
-    upKbps = 0;
-    speedHistory.clear();
-  }
+  // ------------------------------------------------------------------ metrics
 
   void _startPolling() {
     _stopPolling();
@@ -357,9 +336,9 @@ class AppState extends ChangeNotifier {
   }
 
   void _stopPolling() {
+    _polling = false;
     _pollTimer?.cancel();
     _pollTimer = null;
-    _polling = false;
   }
 
   Future<void> _poll() async {
@@ -396,16 +375,9 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
 
     if (s == null) {
-      // The metrics endpoint may not be up for a moment after start; tolerate a
-      // few misses before giving up on readings.
-      _misses++;
-      if (_misses > 6 && conn == ConnState.connected) {
-        // stay connected, just no figures yet
-      }
       notifyListeners();
       return;
     }
-    _misses = 0;
 
     final now = DateTime.now();
     if (_lastSample != null && _lastBytesUp > 0 || _lastBytesDown > 0) {
@@ -431,6 +403,15 @@ class AppState extends ChangeNotifier {
     _lastSample = now;
     stats = s;
     notifyListeners();
+  }
+
+  void _resetMetrics() {
+    _lastBytesUp = 0;
+    _lastBytesDown = 0;
+    _lastSample = null;
+    downKbps = 0;
+    upKbps = 0;
+    speedHistory.clear();
   }
 
   String _cleanError(String e) {
