@@ -56,8 +56,6 @@ class NodeConfig {
     if (obfs) t.add(obfsPrefix == 'tls' ? 'TLS 伪装' : 'QUIC 伪装');
     if (paths > 1) t.add('$paths 路并发');
     if (hop.isNotEmpty) t.add('端口跳跃');
-    if (fec) t.add('FEC');
-    if (sni.isNotEmpty) t.add('SNI');
     return t;
   }
 
@@ -272,11 +270,22 @@ class StatsSnapshot {
     return ((0.6 * lossPart + 0.4 * rttPart) * 100).clamp(0, 100).round();
   }
 
-  /// e.g. "UDP · 已加密 · 1 跳".
-  String get transportChannel {
-    final proto = secured ? 'UDP · 已加密' : 'UDP';
-    return hops.isEmpty ? proto : '$proto · ${hops.length} 跳';
+  /// e.g. "UDP+BBR": the wire protocol and the stream congestion control.
+  String get transportChannel => 'UDP+BBR';
+
+  /// The letter grade beside the score: A at 90+, B at 80+, C at 70+,
+  /// D at 60+, E below that.
+  String get grade {
+    final s = score;
+    if (s >= 90) return 'A';
+    if (s >= 80) return 'B';
+    if (s >= 70) return 'C';
+    if (s >= 60) return 'D';
+    return 'E';
   }
+
+  /// RTT over the minimum: how far the path swings around its floor.
+  int get jitterMs => (rttMs - minRttMs).clamp(0, 99999).round();
 
   static StatsSnapshot? tryDecode(String body) {
     try {

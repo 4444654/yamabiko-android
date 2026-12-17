@@ -24,6 +24,14 @@ class SpeedPoint {
   const SpeedPoint(this.t, this.downKbps, this.upKbps);
 }
 
+/// One sample of the anti-loss counters, kept for the 60-second window.
+class LossSample {
+  final DateTime at;
+  final int recovered;
+  final int delivered;
+  const LossSample(this.at, this.recovered, this.delivered);
+}
+
 enum ConnState { stopped, starting, connected, error }
 
 class AppState extends ChangeNotifier {
@@ -48,6 +56,9 @@ class AppState extends ChangeNotifier {
   String listening = ''; // e.g. "127.0.0.1:31980"
   String version = '';
   String logBuf = ''; // 诊断日志 accumulated from the core's ring
+  String switchingTo = ''; // node name while a 正在切换 banner is up
+  DateTime? connectedAt;
+  final List<LossSample> lossHistory = []; // last 60s of loss counters
 
   // ---- metrics ----
   StatsSnapshot? stats;
@@ -68,6 +79,11 @@ class AppState extends ChangeNotifier {
 
   bool get isConnected => conn == ConnState.connected;
   bool get isBusy => conn == ConnState.starting;
+
+  /// How long the current connection has been up.
+  Duration get uptime => connectedAt == null
+      ? Duration.zero
+      : DateTime.now().difference(connectedAt!);
 
   // ---------------------------------------------------------------- lifecycle
 
@@ -138,6 +154,7 @@ class AppState extends ChangeNotifier {
       await YamabikoCore.start(toml);
       listening = await YamabikoCore.listening();
       conn = ConnState.connected;
+      connectedAt = DateTime.now();
       _resetMetrics();
       _startPolling();
       // Feed the proxy all of the phone's traffic through the system VPN.
@@ -173,6 +190,7 @@ class AppState extends ChangeNotifier {
         await YamabikoCore.stopVpn();
       } catch (_) {}
     }
+    switchingTo = '';
     notifyListeners();
   }
 
@@ -185,6 +203,8 @@ class AppState extends ChangeNotifier {
       await YamabikoCore.stop();
     } catch (_) {}
     conn = ConnState.stopped;
+    connectedAt = null;
+    switchingTo = '';
     lastError = '';
     errorLogs = '';
     listening = '';
@@ -233,8 +253,11 @@ class AppState extends ChangeNotifier {
     if (index < 0 || index >= nodes.length || index == activeIndex) return;
     activeIndex = index;
     _persist();
+    if (conn == ConnState.connected) {
+      switchingTo = nodes[index].name;
+      restart();
+    }
     notifyListeners();
-    if (conn == ConnState.connected) restart();
   }
 
   // ------------------------------------------------------------- preferences
@@ -402,10 +425,15 @@ class AppState extends ChangeNotifier {
     _lastBytesDown = s.bytesDown;
     _lastSample = now;
     stats = s;
+    lossHistory.add(LossSample(now, s.recovered, s.delivered));
+    lossHistory.removeWhere(
+      (e) => now.difference(e.at) > const Duration(seconds: 61),
+    );
     notifyListeners();
   }
 
   void _resetMetrics() {
+    lossHistory.clear();
     _lastBytesUp = 0;
     _lastBytesDown = 0;
     _lastSample = null;

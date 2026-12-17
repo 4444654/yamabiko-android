@@ -165,7 +165,14 @@ class MetricTile extends StatelessWidget {
   final String label;
   final String value;
   final String sub;
-  const MetricTile(this.label, {super.key, required this.value, this.sub = ''});
+  final bool highlight;
+  const MetricTile(
+    this.label, {
+    super.key,
+    required this.value,
+    this.sub = '',
+    this.highlight = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -173,7 +180,9 @@ class MetricTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
-        color: dark ? YamabikoColors.cardDark : YamabikoColors.card,
+        color: highlight
+            ? (dark ? const Color(0xFF17301F) : YamabikoColors.greenSoft)
+            : (dark ? YamabikoColors.cardDark : YamabikoColors.card),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
@@ -192,7 +201,11 @@ class MetricTile extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text(
               value,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: highlight ? YamabikoColors.green : null,
+              ),
               maxLines: 1,
             ),
           ),
@@ -325,7 +338,7 @@ class ThemeToggle extends StatelessWidget {
 }
 
 /// The throughput chart: two lines (download accent, upload grey) across the
-/// card, with a flat baseline when there is nothing to draw yet.
+/// card with dashed grid lines and a right-hand axis (e.g. 200K / 100K / 0).
 class SpeedChart extends StatelessWidget {
   final List<SpeedPoint> history;
   final bool connected;
@@ -338,13 +351,13 @@ class SpeedChart extends StatelessWidget {
       height: 150,
       width: double.infinity,
       decoration: BoxDecoration(
-        color: dark ? YamabikoColors.cardDark : YamabikoColors.card,
+        color: dark ? const Color(0xFF12151B) : YamabikoColors.tile,
         borderRadius: BorderRadius.circular(18),
       ),
       alignment: Alignment.center,
       child: history.length < 2
           ? Text(
-              connected ? '正在采样...' : '连接后绘制实时吞吐曲线',
+              connected ? '正在采样实时吞吐…' : '连接后绘制实时吞吐曲线',
               style: const TextStyle(
                 fontSize: 12,
                 color: YamabikoColors.greyText,
@@ -356,44 +369,104 @@ class SpeedChart extends StatelessWidget {
                 history,
                 YamabikoColors.green,
                 YamabikoColors.greyText,
+                YamabikoColors.greyText,
               ),
             ),
     );
   }
 }
 
+/// Round v up to 1, 2 or 5 times a power of ten.
+double _niceCeil(double v) {
+  if (v <= 1) return 1;
+  var mag = 1.0;
+  while (mag * 10 < v) {
+    mag *= 10;
+  }
+  for (final m in const [1.0, 2.0, 5.0, 10.0]) {
+    if (m * mag >= v) return m * mag;
+  }
+  return 10 * mag;
+}
+
+String _axisLabel(double kbps) {
+  if (kbps >= 1000) return '${(kbps / 1000).toStringAsFixed(0)}M';
+  return '${kbps.round()}K';
+}
+
 class _ChartPainter extends CustomPainter {
   final List<SpeedPoint> points;
   final Color down;
   final Color up;
-  _ChartPainter(this.points, this.down, this.up);
+  final Color labelColor;
+  _ChartPainter(this.points, this.down, this.up, this.labelColor);
+
+  void _dash(Canvas canvas, Paint paint, Offset a, Offset b) {
+    const dash = 4.0, gap = 4.0;
+    final total = (b - a).distance;
+    var t = 0.0;
+    while (t < total) {
+      final e = (t + dash).clamp(0.0, total);
+      canvas.drawLine(
+        a + (b - a) * (t / total),
+        a + (b - a) * (e / total),
+        paint,
+      );
+      t += dash + gap;
+    }
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     if (points.length < 2) return;
-    var maxV = 1.0;
+    const labelW = 30.0;
+    final plotW = size.width - labelW - 6;
+    const padTop = 6.0, padBottom = 6.0;
+    final plotH = size.height - padTop - padBottom;
+
+    var maxV = 0.0;
     for (final p in points) {
       if (p.downKbps > maxV) maxV = p.downKbps;
       if (p.upKbps > maxV) maxV = p.upKbps;
     }
-    final max = maxV * 1.15;
-    final dx = size.width / (points.length - 1);
+    final top = _niceCeil(maxV * 1.6);
+
+    final grid = Paint()
+      ..color = labelColor.withValues(alpha: 0.25)
+      ..strokeWidth = 1;
+    for (final f in const [0.0, 0.5, 1.0]) {
+      final y = padTop + plotH * f;
+      _dash(canvas, grid, Offset(0, y), Offset(plotW, y));
+      final tp = TextPainter(
+        text: TextSpan(
+          text: _axisLabel(top * (1 - f)),
+          style: TextStyle(fontSize: 10, color: labelColor),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(plotW + 6, y - tp.height / 2));
+    }
+
+    final dx = plotW / (points.length - 1);
     Offset at(int i, double v) =>
-        Offset(i * dx, size.height - (v / max) * (size.height - 8) - 4);
+        Offset(i * dx, padTop + plotH * (1 - (v / top).clamp(0.0, 1.0)));
 
     void line(double Function(SpeedPoint) pick, Color color) {
-      final path = Path()
-        ..moveTo(at(0, pick(points[0])).dx, at(0, pick(points[0])).dy);
-      for (var i = 1; i < points.length; i++) {
+      final path = Path();
+      for (var i = 0; i < points.length; i++) {
         final o = at(i, pick(points[i]));
-        path.lineTo(o.dx, o.dy);
+        if (i == 0) {
+          path.moveTo(o.dx, o.dy);
+        } else {
+          path.lineTo(o.dx, o.dy);
+        }
       }
       canvas.drawPath(
         path,
         Paint()
           ..color = color
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
+          ..strokeWidth = 1.8
           ..strokeJoin = StrokeJoin.round,
       );
     }

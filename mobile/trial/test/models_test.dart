@@ -58,7 +58,7 @@ void main() {
         hop: '15000-15999',
         paths: 4,
       );
-      expect(n.featureTags, ['QUIC 伪装', '4 路并发', '端口跳跃', 'FEC']);
+      expect(n.featureTags, ['QUIC 伪装', '4 路并发', '端口跳跃']);
 
       const quiet = NodeConfig(
         name: 'n',
@@ -106,7 +106,7 @@ void main() {
       expect(s.maxWire, 1380);
       expect(s.hops, hasLength(1));
       expect(s.hops.first.minRttMs, 30);
-      expect(s.transportChannel, 'UDP · 已加密 · 1 跳');
+      expect(s.transportChannel, 'UDP+BBR');
       expect(s.score, inInclusiveRange(0, 100));
     });
 

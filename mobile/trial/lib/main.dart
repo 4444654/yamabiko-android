@@ -99,8 +99,8 @@ class _MainShellState extends State<MainShell> {
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.bolt_outlined),
-            selectedIcon: Icon(Icons.bolt),
+            icon: Icon(Icons.speed_outlined),
+            selectedIcon: Icon(Icons.speed),
             label: '运行',
           ),
           NavigationDestination(
