@@ -32,6 +32,7 @@ class NodeConfig {
   final int paths; // 多路径并发
   final String transport; // udp | tcp | auto
   final String hop; // 端口跳跃, e.g. "15000-15999"
+  final int hopInterval; // 端口跳跃 interval in seconds
   final bool fec; // FEC on
   final String sni; // TLS 域名 (SNI), "" = none
 
@@ -46,6 +47,7 @@ class NodeConfig {
     this.paths = 4,
     this.transport = 'auto',
     this.hop = '',
+    this.hopInterval = 30,
     this.fec = true,
     this.sni = '',
   });
@@ -157,6 +159,7 @@ class NodeConfig {
     'paths': paths,
     'transport': transport,
     'hop': hop,
+    'hopInterval': hopInterval,
     'fec': fec,
     'sni': sni,
   };
@@ -172,6 +175,7 @@ class NodeConfig {
     paths: (j['paths'] as num?)?.toInt() ?? 4,
     transport: _normTransport(j['transport'] as String?),
     hop: j['hop'] as String? ?? '',
+    hopInterval: (j['hopInterval'] as num?)?.toInt() ?? 30,
     fec: j['fec'] as bool? ?? true,
     sni: j['sni'] as String? ?? '',
   );
@@ -187,6 +191,7 @@ class NodeConfig {
     int? paths,
     String? transport,
     String? hop,
+    int? hopInterval,
     bool? fec,
     String? sni,
   }) => NodeConfig(
@@ -200,6 +205,7 @@ class NodeConfig {
     paths: paths ?? this.paths,
     transport: transport ?? this.transport,
     hop: hop ?? this.hop,
+    hopInterval: hopInterval ?? this.hopInterval,
     fec: fec ?? this.fec,
     sni: sni ?? this.sni,
   );

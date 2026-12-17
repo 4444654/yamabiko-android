@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yamabiko_trial/config.dart';
 import 'package:yamabiko_trial/models.dart';
@@ -116,22 +118,35 @@ void main() {
       expect(bad.serverAt(1234), 'h:1234');
     });
 
-    test('pickExit draws inside the range, else the server itself', () {
+    test('exitList spreads the range; hopExitNames matches it', () {
       const n = NodeConfig(
         name: 'n',
         server: '198.51.100.10:15300',
         password: 'p',
         hop: '15000-15999',
       );
-      for (var i = 0; i < 50; i++) {
-        final exit = pickExit(n);
-        final port = int.parse(exit.split(':').last);
-        expect(port, inInclusiveRange(15000, 15999));
+      final list = exitList(n, rng: Random(7));
+      expect(list, hasLength(kHopSpread));
+      final ports = list.map((e) => int.parse(e.$2.split(':').last)).toSet();
+      expect(ports, hasLength(kHopSpread));
+      for (final p in ports) {
+        expect(p, inInclusiveRange(15000, 15999));
       }
+      expect(list.first.$1, 'n~1');
+      expect(hopExitNames(n), hasLength(kHopSpread));
+      expect(hopExitNames(n).first, 'n~1');
+
       const plain = NodeConfig(name: 'n', server: 'h:15300', password: 'p');
-      expect(pickExit(plain), 'h:15300');
-      final cfg = buildConfig(n, split: SplitMode.rule, exitPort: 15123);
-      expect(cfg, contains('exits = ["n=198.51.100.10:15123"]'));
+      expect(exitList(plain), [('n', 'h:15300')]);
+      expect(hopExitNames(plain), isEmpty);
+
+      final one = buildConfig(n, split: SplitMode.rule, exitPort: 15123);
+      expect(one, contains('exits = ["n=198.51.100.10:15123"]'));
+      final spread = buildConfig(n, split: SplitMode.rule);
+      expect(
+        RegExp(r'exits = \["n~1=198\.51\.100\.10:\d+", ').hasMatch(spread),
+        isTrue,
+      );
     });
   });
 

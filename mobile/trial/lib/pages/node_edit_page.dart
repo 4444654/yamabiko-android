@@ -76,12 +76,12 @@ class _NodeEditPageState extends State<NodeEditPage> {
     }
     final pw = _pass.text.trim();
     if (pw.isEmpty) {
-      _toast('请填写连接密钥');
+      _toast('请先填写连接密钥');
       return;
     }
     final hop = _hop.text.trim();
     if (hop.isNotEmpty && !RegExp(r'^\d{1,5}-\d{1,5}$').hasMatch(hop)) {
-      _toast('端口跳跃范围格式应为 起始端口-结束端口');
+      _toast('端口跳跃范围格式应为 起始端口-结束端口（如 15000-15999）');
       return;
     }
     var name = _name.text.trim();
@@ -224,8 +224,8 @@ class _NodeEditPageState extends State<NodeEditPage> {
                         ),
                         Icon(
                           _advOpen
-                              ? Icons.keyboard_arrow_down
-                              : Icons.keyboard_arrow_right,
+                              ? Icons.keyboard_arrow_up
+                              : Icons.keyboard_arrow_down,
                           color: YamabikoColors.green,
                         ),
                       ],
@@ -239,7 +239,7 @@ class _NodeEditPageState extends State<NodeEditPage> {
                     '伪装协议',
                     _obfsLabel,
                     const ['quic', 'tls', 'none'],
-                    const ['QUIC (推荐)', 'TLS', '关闭'],
+                    const ['QUIC（推荐）', 'TLS', '关闭'],
                     (v) => setState(() => _obfs = v),
                     _obfs,
                   ),
@@ -249,7 +249,7 @@ class _NodeEditPageState extends State<NodeEditPage> {
                     '传输策略',
                     _transportLabel,
                     const ['auto', 'udp', 'tcp'],
-                    const ['自动 (UDP 优先)', 'UDP', 'TCP'],
+                    const ['自动（UDP 优先）', 'UDP', 'TCP'],
                     (v) => setState(() => _transport = v),
                     _transport,
                   ),
@@ -338,10 +338,10 @@ class _NodeEditPageState extends State<NodeEditPage> {
   }
 
   String get _obfsLabel =>
-      _obfs == 'quic' ? 'QUIC (推荐)' : (_obfs == 'tls' ? 'TLS' : '关闭');
+      _obfs == 'quic' ? 'QUIC（推荐）' : (_obfs == 'tls' ? 'TLS' : '关闭');
 
   String get _transportLabel => _transport == 'auto'
-      ? '自动 (UDP 优先)'
+      ? '自动（UDP 优先）'
       : (_transport == 'udp' ? 'UDP' : 'TCP');
 
   Widget _stepBtn(IconData icon, VoidCallback onTap) {

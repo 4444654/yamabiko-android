@@ -68,6 +68,9 @@ class AppState extends ChangeNotifier {
   static const int _historyMax = 90; // ~3 minutes at a 2s poll
 
   Timer? _pollTimer;
+  Timer? _hopTimer;
+  List<String> _hopNames = const [];
+  int _hopIndex = 0;
   int _lastBytesUp = 0;
   int _lastBytesDown = 0;
   DateTime? _lastSample;
@@ -188,7 +191,9 @@ class AppState extends ChangeNotifier {
         conn = ConnState.error;
         lastError = '系统 VPN 未获授权 —— 再点「连接」并在弹窗里允许';
       }
+      if (up) _startHop(node);
     } catch (e) {
+      _stopHop();
       conn = ConnState.error;
       lastError = _cleanError(e.toString());
       // Keep what the core logged up to the failure (handshake retries and
@@ -208,6 +213,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> stop() async {
     _stopPolling();
+    _stopHop();
     try {
       await YamabikoCore.stopVpn();
     } catch (_) {}
@@ -342,6 +348,46 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
+  // ---------------------------------------------------------------- 端口跳跃
+
+  /// Arm the hop timer: every hopInterval seconds the core is switched to the
+  /// next exit of the spread through the control plane (relay.Client's
+  /// SwitchTo is make-before-break: the TUN and routes never drop).
+  void _startHop(NodeConfig node) {
+    _stopHop();
+    _hopNames = hopExitNames(node);
+    _hopIndex = 0;
+    if (_hopNames.length < 2) return;
+    final secs = node.hopInterval < 1 ? 1 : node.hopInterval;
+    _hopTimer = Timer.periodic(Duration(seconds: secs), (_) => _hop());
+  }
+
+  void _stopHop() {
+    _hopTimer?.cancel();
+    _hopTimer = null;
+    _hopNames = const [];
+    _hopIndex = 0;
+  }
+
+  Future<void> _hop() async {
+    if (_hopNames.length < 2) return;
+    _hopIndex = (_hopIndex + 1) % _hopNames.length;
+    final name = _hopNames[_hopIndex];
+    try {
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 3);
+      final req = await client.postUrl(
+        Uri.parse(
+          'http://${CoreAddresses.control}/switch'
+          '?exit=${Uri.encodeQueryComponent(name)}',
+        ),
+      );
+      final res = await req.close();
+      await res.drain<void>();
+      client.close(force: true);
+    } catch (_) {}
+  }
+
   // ---------------------------------------------------------------- log book
 
   /// Pulls what the core logged since the last call into [logBuf], the
@@ -384,6 +430,7 @@ class AppState extends ChangeNotifier {
       if (!running) {
         final err = await YamabikoCore.lastError();
         _stopPolling();
+        _stopHop();
         try {
           await YamabikoCore.stopVpn();
         } catch (_) {}

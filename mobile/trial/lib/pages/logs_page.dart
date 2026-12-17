@@ -77,7 +77,7 @@ class _LogsPageState extends State<LogsPage> {
                     ),
                     SizedBox(height: 6),
                     Text(
-                      '连接隧道后将在此记录运行状态',
+                      '连接隧道后将在此记录运行状态。',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
@@ -86,7 +86,7 @@ class _LogsPageState extends State<LogsPage> {
                     ),
                     SizedBox(height: 10),
                     Text(
-                      '点击右上角刷新获取最新运行记录',
+                      '点击右上角刷新获取最新运行记录。',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 12,

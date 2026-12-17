@@ -61,7 +61,7 @@ class NodesPage extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.fromLTRB(22, 4, 22, 6),
                             child: Text(
-                              '已保存节点 (${s.nodes.length})',
+                              '已保存节点（${s.nodes.length}）',
                               style: const TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
@@ -195,18 +195,14 @@ class _NodeRow extends StatelessWidget {
                 ),
               ),
               IconButton(
-                tooltip: '复制分享链接',
+                tooltip: '复制节点链接',
                 icon: const Icon(
                   Icons.copy,
                   size: 18,
                   color: YamabikoColors.greyText,
                 ),
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: n.toLink()));
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context)
-                      .showSnackBar(const SnackBar(content: Text('已复制节点链接')));
-                },
+                onPressed: () =>
+                    Clipboard.setData(ClipboardData(text: n.toLink())),
               ),
               IconButton(
                 tooltip: '编辑参数',

@@ -75,7 +75,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                     const SizedBox(height: 3),
                                     Text(
                                       '${s.chnrouteDate.isEmpty ? '—' : s.chnrouteDate} · '
-                                      '${_thousands(s.chnrouteCount)} 条网段 (每 7 天自动更新)',
+                                      '${_thousands(s.chnrouteCount)} 条网段（每 7 天自动更新）',
                                       style: const TextStyle(
                                         fontSize: 12,
                                         color: YamabikoColors.greyText,
@@ -108,7 +108,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           const SizedBox(height: 12),
                           Text(
                             s.split == SplitMode.global
-                                ? '全部流量走远端隧道'
+                                ? '所有公网流量均经隧道传输'
                                 : '智能分流本地直连与远端隧道流量',
                             style: const TextStyle(
                               fontSize: 12,

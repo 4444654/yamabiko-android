@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'node_edit_page.dart';
 
 class ImportNodePage extends StatefulWidget {
   const ImportNodePage({super.key});
@@ -40,26 +41,43 @@ class _ImportNodePageState extends State<ImportNodePage> {
     setState(() => _link.text = text);
   }
 
+  /// True when [s] is `host:port` with a port in 1..65535.
+  static bool _hostPort(String s) {
+    final i = s.lastIndexOf(':');
+    if (i <= 0) return false;
+    final p = int.tryParse(s.substring(i + 1));
+    return p != null && p >= 1 && p <= 65535;
+  }
+
   Future<void> _import() async {
     final raw = _link.text.trim();
     if (raw.isEmpty) {
       _toast('请输入 tsubasa:// 节点链接或 主机:端口');
       return;
     }
-    // Accept a bare host:port too: it is what a server hands out first.
-    var toParse = raw;
-    if (!raw.contains('://') && raw.contains(':')) {
-      // Bare host:port needs a key to be a node; tell the user what is missing.
-      _toast('无效的 tsubasa:// 链接');
-      return;
-    }
     if (!raw.contains('://')) {
-      _toast('无效的 tsubasa:// 链接');
+      // A bare host:port opens the manual form prefilled with it; it still
+      // needs the 连接密钥 that the server shares separately.
+      if (!raw.contains(':')) {
+        _toast('格式错误：需要包含 主机:端口');
+        return;
+      }
+      if (!_hostPort(raw)) {
+        _toast('服务器地址无效，请检查 主机:端口');
+        return;
+      }
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => NodeEditPage(
+            existing: NodeConfig(name: '', server: raw, password: ''),
+          ),
+        ),
+      );
       return;
     }
-    final n = NodeConfig.fromLink(toParse);
+    final n = NodeConfig.fromLink(raw);
     if (n == null) {
-      _toast('无效的 tsubasa:// 链接');
+      _toast('无效的 tsubasa:// 链接，请检查主机与端口');
       return;
     }
     final remark = _remark.text.trim();
@@ -109,6 +127,17 @@ class _ImportNodePageState extends State<ImportNodePage> {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(22, 14, 22, 0),
+            child: Text(
+              '粘贴服务端分享的 tsubasa:// 链接，或手动填写服务器地址与密钥。',
+              style: TextStyle(
+                fontSize: 13,
+                color: YamabikoColors.greyText,
+                height: 1.4,
+              ),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(22, 12, 12, 6),
             child: Row(
@@ -155,8 +184,7 @@ class _ImportNodePageState extends State<ImportNodePage> {
                   ),
                 ),
                 Text(
-                  '支持 tsubasa://密钥@主机:端口?\n'
-                  'obfs=quic&hop=15000-15999&sni=域名#名称',
+                  '支持 tsubasa://密钥@主机:端口?obfs=quic&hop=15000-15999&sni=域名#名称',
                   style: const TextStyle(
                     fontSize: 12,
                     color: YamabikoColors.greyText,

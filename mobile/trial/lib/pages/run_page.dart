@@ -62,7 +62,11 @@ class RunPage extends StatelessWidget {
                       _LossCard(s: s, stats: stats),
                       _SpeedCard(s: s),
                       _StatsRow(s: s, stats: stats),
-                      _TracksCard(stats: stats, connected: s.isConnected),
+                      _TracksCard(
+                        stats: stats,
+                        connected: s.isConnected,
+                        singlePath: node.paths <= 1,
+                      ),
                     ],
                   ],
                 ),
@@ -88,7 +92,10 @@ class _NoNodeCard extends StatelessWidget {
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
           ),
           SizedBox(height: 6),
-          Text('导入链接或手动添加', style: TextStyle(color: YamabikoColors.greyText)),
+          Text(
+            '前往「节点」导入链接或手动添加',
+            style: TextStyle(color: YamabikoColors.greyText),
+          ),
         ],
       ),
     );
@@ -273,7 +280,7 @@ class _SplitCard extends StatelessWidget {
           const SplitControl(),
           const SizedBox(height: 10),
           Text(
-            s.split == SplitMode.global ? '全部流量走远端隧道' : '智能分流本地直连与远端隧道流量',
+            s.split == SplitMode.global ? '所有公网流量均经隧道传输' : '智能分流本地直连与远端隧道流量',
             style: const TextStyle(
               fontSize: 12,
               color: YamabikoColors.greyText,
@@ -553,7 +560,12 @@ Widget _statTile(String label, String value, String sub) {
 class _TracksCard extends StatelessWidget {
   final StatsSnapshot? stats;
   final bool connected;
-  const _TracksCard({required this.stats, required this.connected});
+  final bool singlePath;
+  const _TracksCard({
+    required this.stats,
+    required this.connected,
+    required this.singlePath,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -582,7 +594,7 @@ class _TracksCard extends StatelessWidget {
         children: [
           SectionHeader('多路径轨道', trailing: trailing),
           const SizedBox(height: 10),
-          if (hops.isEmpty)
+          if (singlePath || hops.isEmpty)
             Container(
               height: 60,
               alignment: Alignment.center,
@@ -591,7 +603,9 @@ class _TracksCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
-                connected ? '正在采样…' : '连接后展示各路径实时延迟与丢包',
+                singlePath
+                    ? '当前为单路径连接'
+                    : (connected ? '正在采样…' : '连接后展示各路径实时延迟与丢包'),
                 style: const TextStyle(
                   fontSize: 12,
                   color: YamabikoColors.greyText,
