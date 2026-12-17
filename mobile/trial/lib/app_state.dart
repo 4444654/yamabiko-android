@@ -1,0 +1,316 @@
+// Yamabiko Android client — application state.
+//
+// One ChangeNotifier the whole UI listens to. It owns the node list (persisted
+// with shared_preferences), the connection lifecycle (start/stop the Go core
+// through the yamabiko_core plugin), and a poller that reads the core's local
+// metrics endpoint to drive the run page's loss / FEC / speed / latency figures.
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yamabiko_core/yamabiko_core.dart';
+
+import 'config.dart';
+import 'models.dart';
+
+/// One sample of the throughput curve the run page draws.
+class SpeedPoint {
+  final double t; // seconds since epoch
+  final double downKbps;
+  final double upKbps;
+  const SpeedPoint(this.t, this.downKbps, this.upKbps);
+}
+
+class AppState extends ChangeNotifier {
+  AppState._();
+  static final AppState instance = AppState._();
+
+  // ---- persisted user state ----
+  List<NodeConfig> nodes = [];
+  int activeIndex = 0;
+  SplitMode split = SplitMode.rule;
+  bool darkMode = false;
+  bool vpnEnabled = false; // whether the VpnService should run while connected
+
+  // ---- live connection state ----
+  ConnState conn = ConnState.stopped;
+  String lastError = '';
+  String listening = '';
+  String version = '';
+
+  // ---- metrics ----
+  StatsSnapshot? stats;
+  double downKbps = 0;
+  double upKbps = 0;
+  final List<SpeedPoint> speedHistory = [];
+  static const int _historyMax = 90; // ~3 minutes at a 2s poll
+
+  Timer? _pollTimer;
+  int _lastBytesUp = 0;
+  int _lastBytesDown = 0;
+  DateTime? _lastSample;
+  bool _polling = false;
+  int _misses = 0;
+
+  NodeConfig? get activeNode =>
+      (activeIndex >= 0 && activeIndex < nodes.length) ? nodes[activeIndex] : null;
+
+  bool get isConnected => conn == ConnState.connected;
+  bool get isBusy => conn == ConnState.starting;
+
+  // ---------------------------------------------------------------- lifecycle
+
+  /// Load persisted state. A fresh install starts with no nodes; the user
+  /// adds them (tsubasa:// link or the editor) on the 节点 page.
+  Future<void> load() async {
+    final sp = await SharedPreferences.getInstance();
+    final raw = sp.getString('nodes');
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final list = jsonDecode(raw) as List;
+        nodes = list
+            .map((e) => NodeConfig.fromJson(e as Map<String, dynamic>))
+            .toList();
+      } catch (_) {
+        nodes = <NodeConfig>[];
+      }
+    } else {
+      nodes = <NodeConfig>[];
+    }
+    activeIndex = sp.getInt('active') ?? 0;
+    if (activeIndex >= nodes.length) activeIndex = 0;
+    split = (sp.getString('split') ?? 'rule') == 'global'
+        ? SplitMode.global
+        : SplitMode.rule;
+    darkMode = sp.getBool('dark') ?? false;
+    vpnEnabled = sp.getBool('vpn') ?? true;
+    try {
+      version = await YamabikoCore.version();
+    } catch (_) {
+      version = '';
+    }
+    notifyListeners();
+  }
+
+  Future<void> _persist([SharedPreferences? sp]) async {
+    sp ??= await SharedPreferences.getInstance();
+    await sp.setString(
+      'nodes',
+      jsonEncode(nodes.map((n) => n.toJson()).toList()),
+    );
+    await sp.setInt('active', activeIndex);
+    await sp.setString('split', split == SplitMode.global ? 'global' : 'rule');
+    await sp.setBool('dark', darkMode);
+    await sp.setBool('vpn', vpnEnabled);
+  }
+
+  // ---------------------------------------------------------------- connection
+
+  Future<void> start() async {
+    final node = activeNode;
+    if (node == null) return;
+    if (conn == ConnState.starting || conn == ConnState.connected) return;
+    conn = ConnState.starting;
+    lastError = '';
+    notifyListeners();
+    final toml = buildConfig(node, split: split);
+    try {
+      await YamabikoCore.start(toml);
+      listening = await YamabikoCore.listening();
+      conn = ConnState.connected;
+      _resetMetrics();
+      _startPolling();
+      // Feed the proxy all of the phone's traffic when the VPN is on.
+      if (vpnEnabled) {
+        try {
+          await YamabikoCore.startVpn(CoreAddresses.socksListen);
+        } catch (_) {}
+      }
+    } catch (e) {
+      conn = ConnState.error;
+      lastError = _cleanError(e.toString());
+    }
+    notifyListeners();
+  }
+
+  Future<void> stop() async {
+    _stopPolling();
+    try {
+      await YamabikoCore.stopVpn();
+    } catch (_) {}
+    try {
+      await YamabikoCore.stop();
+    } catch (_) {}
+    conn = ConnState.stopped;
+    lastError = '';
+    listening = '';
+    stats = null;
+    downKbps = 0;
+    upKbps = 0;
+    speedHistory.clear();
+    notifyListeners();
+  }
+
+  /// Restart the core with a new node or a new split mode.
+  Future<void> restart() async {
+    if (conn == ConnState.connected || conn == ConnState.starting) {
+      await stop();
+      await start();
+    }
+  }
+
+  void setActive(int index) {
+    if (index < 0 || index >= nodes.length || index == activeIndex) return;
+    activeIndex = index;
+    _persist();
+    notifyListeners();
+    if (conn == ConnState.connected) restart();
+  }
+
+  void setSplit(SplitMode mode) {
+    if (mode == split) return;
+    split = mode;
+    _persist();
+    notifyListeners();
+    if (conn == ConnState.connected) restart();
+  }
+
+  void setDark(bool v) {
+    darkMode = v;
+    _persist();
+    notifyListeners();
+  }
+
+  void setVpn(bool v) {
+    vpnEnabled = v;
+    _persist();
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------- node edits
+
+  Future<void> addNode(NodeConfig n) async {
+    nodes.add(n);
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> updateNode(int index, NodeConfig n) async {
+    if (index < 0 || index >= nodes.length) return;
+    nodes[index] = n;
+    await _persist();
+    notifyListeners();
+    if (index == activeIndex && conn == ConnState.connected) restart();
+  }
+
+  Future<void> removeNode(int index) async {
+    if (index < 0 || index >= nodes.length) return;
+    nodes.removeAt(index);
+    if (activeIndex >= nodes.length) activeIndex = nodes.isEmpty ? 0 : nodes.length - 1;
+    await _persist();
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------- metrics
+
+  void _resetMetrics() {
+    _lastBytesUp = 0;
+    _lastBytesDown = 0;
+    _lastSample = null;
+    _misses = 0;
+    downKbps = 0;
+    upKbps = 0;
+    speedHistory.clear();
+  }
+
+  void _startPolling() {
+    _stopPolling();
+    _polling = true;
+    _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) => _poll());
+    _poll(); // first sample immediately
+  }
+
+  void _stopPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    _polling = false;
+  }
+
+  Future<void> _poll() async {
+    if (!_polling) return;
+    // Detect the core having ended on its own.
+    try {
+      final running = await YamabikoCore.running();
+      if (!running) {
+        final err = await YamabikoCore.lastError();
+        _stopPolling();
+        conn = ConnState.error;
+        lastError = err.isNotEmpty ? _cleanError(err) : '连接已断开';
+        notifyListeners();
+        return;
+      }
+    } catch (_) {}
+
+    StatsSnapshot? s;
+    try {
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 2);
+      final req = await client.getUrl(Uri.parse('http://${CoreAddresses.metrics}/'));
+      final res = await req.close();
+      if (res.statusCode == 200) {
+        final body = await res.transform(utf8.decoder).join();
+        s = StatsSnapshot.tryDecode(body);
+      }
+      client.close(force: true);
+    } catch (_) {}
+
+    if (s == null) {
+      // The metrics endpoint may not be up for a moment after start; tolerate a
+      // few misses before giving up on readings.
+      _misses++;
+      if (_misses > 6 && conn == ConnState.connected) {
+        // stay connected, just no figures yet
+      }
+      notifyListeners();
+      return;
+    }
+    _misses = 0;
+
+    final now = DateTime.now();
+    if (_lastSample != null && _lastBytesUp > 0 || _lastBytesDown > 0) {
+      final dt = now.difference(_lastSample ?? now).inMilliseconds / 1000.0;
+      if (dt > 0.2) {
+        final dUp = (s.bytesUp - _lastBytesUp).clamp(0, 1 << 40);
+        final dDown = (s.bytesDown - _lastBytesDown).clamp(0, 1 << 40);
+        // smooth toward the new instant value rather than jumping
+        final newUp = dUp * 8 / 1000 / dt;
+        final newDown = dDown * 8 / 1000 / dt;
+        upKbps = upKbps * 0.4 + newUp * 0.6;
+        downKbps = downKbps * 0.4 + newDown * 0.6;
+        speedHistory.add(SpeedPoint(now.millisecondsSinceEpoch / 1000, downKbps, upKbps));
+        if (speedHistory.length > _historyMax) {
+          speedHistory.removeRange(0, speedHistory.length - _historyMax);
+        }
+      }
+    }
+    _lastBytesUp = s.bytesUp;
+    _lastBytesDown = s.bytesDown;
+    _lastSample = now;
+    stats = s;
+    notifyListeners();
+  }
+
+  String _cleanError(String e) {
+    e = e.replaceAll(RegExp(r'^PlatformException[^:]*:\s*'), '');
+    e = e.replaceAll(RegExp(r'\[yamabiko_core\]\s*'), '');
+    return e.trim();
+  }
+
+  void dispose() {
+    _stopPolling();
+    super.dispose();
+  }
+}
