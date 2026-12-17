@@ -33,8 +33,10 @@ var tunState struct {
 // StartTun runs the VPN data plane over a TUN file descriptor (the one
 // VpnService.Builder.establish returned) and returns when StopTun is called or
 // the descriptor closes. mtu is the TUN's MTU; socksAddr is the local SOCKS5
-// proxy the core listens on (socks-listen). One TUN runs at a time.
-func StartTun(fd int, socksAddr string, mtu int) error {
+// proxy the core listens on (socks-listen). rule selects the split: China
+// destinations direct, everything else through the proxy (false tunnels
+// everything). One TUN runs at a time.
+func StartTun(fd int, socksAddr string, mtu int, rule bool) error {
 	tunState.Lock()
 	if tunState.cancel != nil {
 		tunState.Unlock()
@@ -45,7 +47,7 @@ func StartTun(fd int, socksAddr string, mtu int) error {
 	tunState.cancel, tunState.done, tunState.lastErr = cancel, done, ""
 	tunState.Unlock()
 
-	err := runTun(ctx, fd, socksAddr, mtu)
+	err := runTun(ctx, fd, socksAddr, mtu, rule)
 
 	tunState.Lock()
 	if tunState.done == done {
@@ -79,7 +81,7 @@ func TunLastError() string {
 	return tunState.lastErr
 }
 
-func runTun(ctx context.Context, fd int, socksAddr string, mtu int) error {
+func runTun(ctx context.Context, fd int, socksAddr string, mtu int, rule bool) error {
 	if mtu <= 0 || mtu > 65535 {
 		return fmt.Errorf("tun: bad mtu %d", mtu)
 	}
@@ -91,7 +93,12 @@ func runTun(ctx context.Context, fd int, socksAddr string, mtu int) error {
 		return errors.New("tun: bad file descriptor")
 	}
 
-	eng, err := netstack.New(uint32(mtu), socks5Dialer{addr: socksAddr}, func(pkt []byte) error {
+	socks := socks5Dialer{addr: socksAddr}
+	var dialer netstack.Dialer = socks
+	if rule {
+		dialer = &splitDialer{socks: socks, china: chinaIPs()}
+	}
+	eng, err := netstack.New(uint32(mtu), dialer, func(pkt []byte) error {
 		_, werr := f.Write(pkt)
 		return werr
 	})

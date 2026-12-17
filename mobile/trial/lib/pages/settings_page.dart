@@ -1,6 +1,8 @@
 // Yamabiko Android client — the 设置 (settings) page.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:yamabiko_core/yamabiko_core.dart';
 
 import '../app_state.dart';
 import '../config.dart';
@@ -74,8 +76,26 @@ class SettingsPage extends StatelessWidget {
                           const SizedBox(height: 10),
                           const Text(
                             '基于 AFK-in-RL/yamabiko 的 Go 核心（代理模式），'
-                            '经 gomobile 绑定运行在本机。隧道连到你自建的 tsubasa 节点。',
+                            '经 gomobile 绑定运行在本机。系统 VPN 由 VpnService 建 TUN，'
+                            '包进 gVisor netstack 后逐条流送进核心的 SOCKS 代理，再走 tsubasa 隧道。',
                             style: TextStyle(fontSize: 12, color: YamabikoColors.greyText, height: 1.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SectionHeader('诊断'),
+                          const SizedBox(height: 8),
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            title: const Text('核心日志'),
+                            subtitle: const Text('最近 500 行：握手、隧道、报错'),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => _showLogs(context),
                           ),
                         ],
                       ),
@@ -87,6 +107,46 @@ class SettingsPage extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  Future<void> _showLogs(BuildContext context) async {
+    var text = '';
+    try {
+      text = await YamabikoCore.logs();
+    } catch (e) {
+      text = '读取失败: $e';
+    }
+    if (text.trim().isEmpty) text = '（暂无日志）';
+    if (!context.mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('核心日志'),
+        content: SizedBox(
+          width: double.maxFinite,
+          height: 360,
+          child: SingleChildScrollView(
+            child: SelectableText(
+              text,
+              style: const TextStyle(fontSize: 11, fontFamily: 'monospace', height: 1.4),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: text));
+              if (ctx.mounted) Navigator.of(ctx).pop();
+            },
+            child: const Text('复制并关闭'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
     );
   }
 

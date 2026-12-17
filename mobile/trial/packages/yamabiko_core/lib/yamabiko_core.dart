@@ -38,10 +38,14 @@ class YamabikoCore {
       await _channel.invokeMethod<String>('version') ?? '';
 
   /// Raises the system VPN that feeds the proxy all of the phone's traffic.
-  /// [socks] is the address the core listens on. Completes true once the
-  /// tunnel is up; false when the permission was refused.
-  static Future<bool> startVpn(String socks) async =>
-      await _channel.invokeMethod<bool>('startVpn', socks) ?? false;
+  /// [socks] is the address the core listens on; [rule] picks the split:
+  /// China addresses leave directly, the rest through the tunnel (false
+  /// tunnels everything). Completes true once the tunnel is up; false when
+  /// the permission was refused.
+  static Future<bool> startVpn(String socks, {bool rule = true}) async =>
+      await _channel.invokeMethod<bool>(
+          'startVpn', {'socks': socks, 'rule': rule}) ??
+      false;
 
   /// Lowers the VPN tunnel.
   static Future<bool> stopVpn() async =>

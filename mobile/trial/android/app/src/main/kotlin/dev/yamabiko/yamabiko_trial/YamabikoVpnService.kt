@@ -23,6 +23,7 @@ class YamabikoVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (running) return START_STICKY
         val socks = intent?.getStringExtra(EXTRA_SOCKS) ?: "127.0.0.1:1080"
+        val rule = intent?.getBooleanExtra(EXTRA_RULE, true) ?: true
         val pfd = try {
             Builder()
                 .setSession("Yamabiko")
@@ -43,7 +44,7 @@ class YamabikoVpnService : VpnService() {
         running = true
         Thread({
             try {
-                mobile.Mobile.startTun(pfd.fd.toLong(), socks, MTU.toLong())
+                mobile.Mobile.startTun(pfd.fd.toLong(), socks, MTU.toLong(), rule)
             } catch (_: Throwable) {
             }
             stopSelf()
@@ -67,6 +68,7 @@ class YamabikoVpnService : VpnService() {
 
     companion object {
         private const val EXTRA_SOCKS = "socks"
+        private const val EXTRA_RULE = "rule"
         private const val TUN_ADDR = "10.9.0.2"
         private const val DNS = "1.1.1.1"
         private const val MTU = 1380

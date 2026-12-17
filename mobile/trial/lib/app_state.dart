@@ -130,9 +130,19 @@ class AppState extends ChangeNotifier {
       _startPolling();
       // Feed the proxy all of the phone's traffic when the VPN is on.
       if (vpnEnabled) {
+        var up = false;
         try {
-          await YamabikoCore.startVpn(CoreAddresses.socksListen);
-        } catch (_) {}
+          up = await YamabikoCore.startVpn(
+            CoreAddresses.socksListen,
+            rule: split == SplitMode.rule,
+          );
+        } catch (_) {
+          up = false;
+        }
+        if (!up) {
+          conn = ConnState.error;
+          lastError = '系统 VPN 未获授权 —— 核心在跑，但手机流量不会走隧道';
+        }
       }
     } catch (e) {
       conn = ConnState.error;

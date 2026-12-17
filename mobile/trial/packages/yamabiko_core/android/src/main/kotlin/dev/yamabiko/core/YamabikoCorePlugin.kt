@@ -29,6 +29,7 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
     @Volatile private var vpnRunning = false
     private var pendingVpn: MethodChannel.Result? = null
     private var pendingSocks: String = DEFAULT_SOCKS
+    private var pendingRule: Boolean = true
 
     private val activityListener = PluginRegistry.ActivityResultListener { requestCode, resultCode, intent ->
         if (requestCode == REQ_VPN) {
@@ -118,8 +119,11 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
     }
 
     private fun startVpn(call: MethodCall, result: MethodChannel.Result) {
-        val socks = call.arguments as? String
+        // args: {socks: "host:port", rule: true|false}
+        val args = call.arguments as? Map<*, *>
+        val socks = args?.get("socks") as? String
         if (!socks.isNullOrEmpty()) pendingSocks = socks
+        if (args?.get("rule") is Boolean) pendingRule = args["rule"] as Boolean
         val ctx = appContext
         if (ctx == null) {
             result.error("core", "no application context", null)
@@ -150,6 +154,7 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
         val ctx = appContext ?: return
         val i = Intent().setClassName(ctx.packageName, "${ctx.packageName}.YamabikoVpnService")
         i.putExtra(EXTRA_SOCKS, pendingSocks)
+        i.putExtra(EXTRA_RULE, pendingRule)
         ctx.startService(i)
         vpnRunning = true
     }
@@ -184,6 +189,7 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
         private const val CHANNEL = "yamabiko_core"
         private const val REQ_VPN = 0x7011
         private const val EXTRA_SOCKS = "socks"
+        private const val EXTRA_RULE = "rule"
         private const val DEFAULT_SOCKS = "127.0.0.1:1080"
     }
 }
