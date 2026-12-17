@@ -14,6 +14,7 @@ import '../main.dart';
 import '../models.dart';
 import '../widgets.dart';
 import 'import_page.dart';
+import 'node_edit_page.dart';
 
 class NodesPage extends StatelessWidget {
   const NodesPage({super.key});
@@ -42,7 +43,7 @@ class NodesPage extends StatelessWidget {
                         ),
                       );
                     } else {
-                      _showEditor(context, null);
+                      _openEdit(context, null);
                     }
                   },
                   itemBuilder: (_) => [
@@ -151,7 +152,7 @@ class _NodeRow extends StatelessWidget {
           Expanded(
             child: GestureDetector(
               onTap: () => s.setActive(index),
-              onLongPress: () => _showEditor(context, index),
+              onLongPress: () => _openEdit(context, index),
               behavior: HitTestBehavior.opaque,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -204,7 +205,7 @@ class _NodeRow extends StatelessWidget {
           ),
           IconButton(
             tooltip: '编辑参数',
-            onPressed: () => _showEditor(context, index),
+            onPressed: () => _openEdit(context, index),
             icon: Icon(Icons.tune, size: 20, color: YamabikoColors.green),
           ),
         ],
@@ -230,210 +231,8 @@ class _NodeRow extends StatelessWidget {
   }
 }
 
-void _showEditor(BuildContext context, int? index) {
-  final s = AppState.instance;
-  final editing = index != null;
-  final existing = editing ? s.nodes[index] : null;
-  final nameCtrl = TextEditingController(text: existing?.name ?? '');
-  final serverCtrl = TextEditingController(text: existing?.server ?? '');
-  final pwCtrl = TextEditingController(text: existing?.password ?? '');
-  final linkCtrl = TextEditingController();
-  final hopCtrl = TextEditingController(text: existing?.hop ?? '');
-  final sniCtrl = TextEditingController(text: existing?.sni ?? '');
-  var obfs = existing?.obfs ?? true;
-  var fec = existing?.fec ?? true;
-  var paths = existing?.paths ?? 4;
-  var transport = existing?.transport ?? 'auto';
-
-  showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setSheetState) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(ctx).viewInsets.bottom,
-          left: 20,
-          right: 20,
-          top: 20,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                editing ? '编辑节点' : '添加节点',
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 16),
-              if (!editing) ...[
-                TextField(
-                  controller: linkCtrl,
-                  decoration: const InputDecoration(
-                    labelText: '粘贴 tsubasa:// 链接（可留空手填）',
-                    border: OutlineInputBorder(),
-                  ),
-                  maxLines: 2,
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    final n = NodeConfig.fromLink(linkCtrl.text);
-                    if (n == null) {
-                      ScaffoldMessenger.of(
-                        ctx,
-                      ).showSnackBar(const SnackBar(content: Text('链接无法解析')));
-                      return;
-                    }
-                    nameCtrl.text = n.name;
-                    serverCtrl.text = n.server;
-                    pwCtrl.text = n.password;
-                    hopCtrl.text = n.hop;
-                    sniCtrl.text = n.sni;
-                    setSheetState(() {
-                      obfs = n.obfs;
-                      fec = n.fec;
-                      paths = n.paths;
-                      transport = n.transport;
-                    });
-                  },
-                  icon: const Icon(Icons.content_paste),
-                  label: const Text('解析链接填入'),
-                ),
-                const Divider(height: 28),
-              ],
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: '名称',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: serverCtrl,
-                decoration: const InputDecoration(
-                  labelText: '服务器 host:port',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: pwCtrl,
-                decoration: const InputDecoration(
-                  labelText: '密码 (PSK)',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: hopCtrl,
-                decoration: const InputDecoration(
-                  labelText: '端口跳跃（可留空）',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: sniCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'SNI（TLS 域名，可留空）',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                value: transport,
-                decoration: const InputDecoration(
-                  labelText: '传输',
-                  border: OutlineInputBorder(),
-                ),
-                items: const [
-                  DropdownMenuItem(value: 'udp', child: Text('UDP')),
-                  DropdownMenuItem(value: 'tcp', child: Text('TCP')),
-                  DropdownMenuItem(value: 'auto', child: Text('自动')),
-                ],
-                onChanged: (v) => setSheetState(() => transport = v ?? 'auto'),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: CheckboxListTile(
-                      value: obfs,
-                      onChanged: (v) => setSheetState(() => obfs = v ?? true),
-                      title: const Text('QUIC 伪装'),
-                      controlAffinity: ListTileControlAffinity.leading,
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-                  Expanded(
-                    child: CheckboxListTile(
-                      value: fec,
-                      onChanged: (v) => setSheetState(() => fec = v ?? true),
-                      title: const Text('FEC'),
-                      controlAffinity: ListTileControlAffinity.leading,
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  const Text('多路并发', style: TextStyle(fontSize: 13)),
-                  const Spacer(),
-                  DropdownButton<int>(
-                    value: paths,
-                    items: const [1, 2, 4, 8]
-                        .map(
-                          (p) => DropdownMenuItem(value: p, child: Text('$p')),
-                        )
-                        .toList(),
-                    onChanged: (v) => setSheetState(() => paths = v ?? 4),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              FilledButton(
-                onPressed: () {
-                  final name = nameCtrl.text.trim();
-                  final server = serverCtrl.text.trim();
-                  if (name.isEmpty || server.isEmpty) {
-                    ScaffoldMessenger.of(
-                      ctx,
-                    ).showSnackBar(const SnackBar(content: Text('名称和服务器必填')));
-                    return;
-                  }
-                  final n = NodeConfig(
-                    name: name,
-                    server: server,
-                    password: pwCtrl.text,
-                    obfs: obfs,
-                    obfsPrefix: existing?.obfsPrefix ?? 'none',
-                    paths: paths,
-                    transport: transport,
-                    hop: hopCtrl.text.trim(),
-                    fec: fec,
-                    sni: sniCtrl.text.trim(),
-                  );
-                  if (editing) {
-                    s.updateNode(index, n);
-                  } else {
-                    s.addNode(n);
-                  }
-                  Navigator.pop(ctx);
-                },
-                child: Text(editing ? '保存' : '添加'),
-              ),
-              const SizedBox(height: 16),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
+void _openEdit(BuildContext context, int? index) {
+  Navigator.of(
+    context,
+  ).push(MaterialPageRoute<void>(builder: (_) => NodeEditPage(index: index)));
 }

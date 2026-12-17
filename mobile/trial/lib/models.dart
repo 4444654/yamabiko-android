@@ -23,6 +23,7 @@ class NodeConfig {
   final String hop; // e.g. "15000-15999", shown as 端口跳跃
   final bool fec;
   final String sni; // TLS SNI to present (tcp-sni), "" = none
+  final String tunAddr; // inner address, e.g. "10.9.0.2/24", "" = default
 
   const NodeConfig({
     required this.name,
@@ -35,6 +36,7 @@ class NodeConfig {
     this.hop = '',
     this.fec = true,
     this.sni = '',
+    this.tunAddr = '',
   });
 
   /// The feature chips the run page shows for this node.
@@ -123,6 +125,7 @@ class NodeConfig {
     'hop': hop,
     'fec': fec,
     'sni': sni,
+    'tunAddr': tunAddr,
   };
 
   factory NodeConfig.fromJson(Map<String, dynamic> j) => NodeConfig(
@@ -136,6 +139,7 @@ class NodeConfig {
     hop: j['hop'] as String? ?? '',
     fec: j['fec'] as bool? ?? true,
     sni: j['sni'] as String? ?? '',
+    tunAddr: j['tunAddr'] as String? ?? '',
   );
 
   NodeConfig copyWith({
@@ -149,6 +153,7 @@ class NodeConfig {
     String? hop,
     bool? fec,
     String? sni,
+    String? tunAddr,
   }) => NodeConfig(
     name: name ?? this.name,
     server: server ?? this.server,
@@ -160,6 +165,7 @@ class NodeConfig {
     hop: hop ?? this.hop,
     fec: fec ?? this.fec,
     sni: sni ?? this.sni,
+    tunAddr: tunAddr ?? this.tunAddr,
   );
 }
 
