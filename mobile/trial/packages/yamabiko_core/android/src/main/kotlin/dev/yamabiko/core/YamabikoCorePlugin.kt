@@ -179,7 +179,15 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
 
     private fun stopVpnService() {
         val ctx = appContext ?: return
-        ctx.stopService(Intent().setClassName(ctx.packageName, "${ctx.packageName}.YamabikoVpnService"))
+        // stopService() never ends a VpnService that called startForeground():
+        // AMS keeps a foreground service alive. Hand the stop to the service
+        // itself, which calls stopForeground() + stopSelf() and can tear down
+        // the tunnel from inside.
+        ctx.startService(
+            Intent()
+                .setClassName(ctx.packageName, "${ctx.packageName}.YamabikoVpnService")
+                .putExtra("stop", true),
+        )
         vpnRunning = false
         // Wait the interface out: a handshake socket opened while the TUN is
         // still up takes the TUN's own address (172.19.0.1) and loops back

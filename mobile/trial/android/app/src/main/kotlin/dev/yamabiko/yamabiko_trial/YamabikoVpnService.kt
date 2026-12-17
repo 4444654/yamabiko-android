@@ -1,8 +1,15 @@
 package dev.yamabiko.yamabiko_trial
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.VpnService
+import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import hev.htproxy.TProxyService
 import java.io.File
 import java.net.InetSocketAddress
@@ -29,7 +36,17 @@ class YamabikoVpnService : VpnService() {
     @Volatile private var running = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.getBooleanExtra("stop", false) == true) {
+            Log.i(TAG, "stop requested")
+            abortStart()
+            return START_NOT_STICKY
+        }
         if (running) return START_STICKY
+        Log.i(TAG, "onStartCommand")
+        // Android 8+ shuts a VPN app down once it leaves the foreground
+        // unless the service promotes itself to a foreground service (from
+        // Android 14 with a declared type: specialUse, subtype vpn).
+        goForeground()
         // The previous session's native teardown may still be finishing; it
         // must not stop the router this session is about to start.
         try {
@@ -58,6 +75,7 @@ class YamabikoVpnService : VpnService() {
         } catch (_: Throwable) {
             null
         }
+        Log.i(TAG, "start: socks=$socks rule=$rule pfd=$pfd")
         if (pfd == null) {
             stopSelf()
             return START_NOT_STICKY
@@ -75,24 +93,34 @@ class YamabikoVpnService : VpnService() {
             } catch (_: Throwable) {
             }
         }, "yamabiko-router").start()
-        if (!waitPort(ROUTER_PORT)) {
-            stopSelf()
+        val up = waitPort(ROUTER_PORT)
+        Log.i(TAG, "router up=$up")
+        if (!up) {
+            Log.w(TAG, "router never accepted: abort")
+            abortStart()
             return START_NOT_STICKY
         }
 
         val yml = File(filesDir, "hev.yml")
         val started = try {
             yml.writeText(hevConfig())
-            TProxyService.TProxyStartService(yml.absolutePath, pfd.fd)
-        } catch (_: Throwable) {
+            val r = TProxyService.TProxyStartService(yml.absolutePath, pfd.fd)
+            Log.i(TAG, "hev yml=${yml.absolutePath} exist=${yml.exists()} len=${yml.length()} start=$r")
+            r
+        } catch (t: Throwable) {
+            Log.w(TAG, "hev start failed", t)
             false
         }
-        if (!started) stopSelf()
+        if (!started) {
+            Log.w(TAG, "hev start failed: abort")
+            abortStart()
+        }
         return START_STICKY
     }
 
     override fun onDestroy() {
         running = false
+        Log.i(TAG, "onDestroy")
         System.setProperty("yamabiko.vpn.ours", "0")
         // The router stops here: closing its listener ends it at once.
         try {
@@ -136,29 +164,119 @@ class YamabikoVpnService : VpnService() {
           log-level: warn
         """.trimIndent()
 
-    /** A quick probe: true once something accepts connections on port. */
+    /** A quick probe: true once something accepts connections on port.
+     *  Runs on its own thread: a socket connect on the main thread throws
+     *  NetworkOnMainThreadException and would silently report "not up". */
     private fun waitPort(port: Int): Boolean {
-        for (i in 0 until 30) {
-            try {
-                val s = Socket()
+        var ok = false
+        val t = Thread({
+            for (i in 0 until 30) {
                 try {
-                    s.connect(InetSocketAddress("127.0.0.1", port), 200)
-                } finally {
-                    s.close()
-                }
-                return true
-            } catch (_: Throwable) {
-                try {
-                    Thread.sleep(100)
+                    Socket().use { s ->
+                        s.connect(InetSocketAddress("127.0.0.1", port), 200)
+                    }
+                    ok = true
+                    return@Thread
                 } catch (_: Throwable) {
+                    try {
+                        Thread.sleep(100)
+                    } catch (_: Throwable) {
+                    }
                 }
             }
+        }, "yamabiko-port-probe")
+        t.start()
+        try {
+            t.join(4000)
+        } catch (_: Throwable) {
         }
-        return false
+        return ok
+    }
+
+    /** Undo a half-started tunnel: the VPN is still bound to this service
+     *  after stopSelf(), so the interface only goes away when its fd does. */
+    private fun abortStart() {
+        running = false
+        System.setProperty("yamabiko.vpn.ours", "0")
+        try {
+            mobile.Mobile.stopRouter()
+        } catch (_: Throwable) {
+        }
+        val dead = tun
+        tun = null
+        // hev's stop joins its tunnel thread and can wait on live sockets:
+        // never run it inline on the main thread.
+        val t = Thread({
+            try {
+                TProxyService.TProxyStopService()
+            } catch (_: Throwable) {
+            }
+            try {
+                dead?.close()
+            } catch (_: Throwable) {
+            }
+        }, "yamabiko-abort")
+        teardown = t
+        t.start()
+        // A foreground service stays alive through stopSelf() alone: drop the
+        // notification state first or AMS never destroys it.
+        try {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } catch (_: Throwable) {
+        }
+        stopSelf()
+        try {
+            t.join(1500)
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** Promotes the service so the tunnel survives the app being put away. */
+    private fun goForeground() {
+        try {
+            val builder = if (Build.VERSION.SDK_INT >= 26) {
+                val nm = getSystemService(NotificationManager::class.java)
+                if (nm.getNotificationChannel(CHANNEL) == null) {
+                    nm.createNotificationChannel(
+                        NotificationChannel(
+                            CHANNEL,
+                            "Yamabiko",
+                            NotificationManager.IMPORTANCE_LOW,
+                        ),
+                    )
+                }
+                Notification.Builder(this, CHANNEL)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(this)
+            }
+            val open = PendingIntent.getActivity(
+                this,
+                0,
+                Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val n = builder
+                .setSmallIcon(android.R.drawable.ic_lock_lock)
+                .setContentTitle("Yamabiko")
+                .setContentText("隧道运行中")
+                .setContentIntent(open)
+                .setOngoing(true)
+                .build()
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIF_ID, n)
+            }
+        } catch (_: Throwable) {
+        }
     }
 
     companion object {
         @Volatile private var teardown: Thread? = null
+        private const val TAG = "YamabikoVpn"
+        private const val CHANNEL = "yamabiko_vpn"
+        private const val NOTIF_ID = 31980
         private const val EXTRA_SOCKS = "socks"
         private const val EXTRA_RULE = "rule"
         private const val TUN_V4 = "172.19.0.1"
