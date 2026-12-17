@@ -21,7 +21,7 @@ func TestChnrouteInfoEmbedded(t *testing.T) {
 	if _, err := time.Parse("2006-01-02", parts[0]); err != nil {
 		t.Errorf("date %q: %v", parts[0], err)
 	}
-	if n := len(book.cidrs); n < 5000 {
+	if n := len(book.cidrs); n < 4000 {
 		t.Errorf("only %d CIDRs", n)
 	}
 }
@@ -44,7 +44,7 @@ func TestSetDataDirUsesRefreshedBook(t *testing.T) {
 		t.Fatal(err)
 	}
 	SetDataDir(dir)
-	if got := len(book.cidrs); got < 5000 {
+	if got := len(book.cidrs); got < 4000 {
 		t.Fatalf("tiny book was accepted (%d cidrs)", got)
 	}
 

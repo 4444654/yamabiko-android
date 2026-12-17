@@ -9,7 +9,7 @@ import (
 
 func TestCIDRsValidAndSane(t *testing.T) {
 	cs := CIDRs()
-	if len(cs) < 5000 {
+	if len(cs) < 4000 {
 		t.Fatalf("only %d CN CIDRs embedded (data missing/stale?)", len(cs))
 	}
 	nets := make([]netip.Prefix, 0, len(cs))
@@ -32,9 +32,9 @@ func TestCIDRsValidAndSane(t *testing.T) {
 		}
 		return false
 	}
-	// A China address (first embedded block 1.0.1.0/24) must be covered.
-	if !covered("1.0.1.1") {
-		t.Error("expected 1.0.1.1 to be in the China set")
+	// The first embedded block (1.1.8.0/24) must be covered.
+	if !covered("1.1.8.1") {
+		t.Error("expected 1.1.8.1 to be in the China set")
 	}
 	// A non-China address (Google DNS, ARIN/US) must not be.
 	if covered("8.8.8.8") {

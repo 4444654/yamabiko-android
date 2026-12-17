@@ -115,6 +115,7 @@ class AppState extends ChangeNotifier {
     palette = sp.getString('palette') ?? 'yamabiko';
     vpnEnabled = sp.getBool('vpn') ?? true;
     await _loadRuleBook();
+    _autoRefreshRuleBook();
     // Write the repairs above (auto transport, decoded passwords) back so the
     // next launch starts from a clean file.
     await _persist(sp);
@@ -273,8 +274,8 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// Fetch a fresh China CIDR list from APNIC. Returns "" on success, else
-  /// the reason it failed.
+  /// Fetch a fresh China IPv4 list from Loyalsoldier/geoip's cn.txt (the
+  /// iOS client's source). Returns "" on success, else the reason it failed.
   Future<String> refreshRuleBook() async {
     try {
       await YamabikoCore.updateChnroute();
@@ -282,8 +283,27 @@ class AppState extends ChangeNotifier {
       return _cleanError(e.toString());
     }
     await _loadRuleBook();
+    try {
+      final sp = await SharedPreferences.getInstance();
+      await sp.setInt('ruleCheckedAt', DateTime.now().millisecondsSinceEpoch);
+    } catch (_) {}
     notifyListeners();
     return '';
+  }
+
+  /// The rule book refreshes itself every 7 days: when a launch finds the
+  /// last successful fetch older than that, pull a new list quietly.
+  Future<void> _autoRefreshRuleBook() async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      final last = sp.getInt('ruleCheckedAt') ?? 0;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (last != 0 && now - last < const Duration(days: 7).inMilliseconds) {
+        return;
+      }
+      // A failed refresh stays silent and is retried on the next launch.
+      await refreshRuleBook();
+    } catch (_) {}
   }
 
   void setVpn(bool v) {

@@ -59,7 +59,8 @@ class YamabikoCore {
   static Future<String> chnrouteInfo() async =>
       await _channel.invokeMethod<String>('chnrouteInfo') ?? '';
 
-  /// Fetch a fresh China IPv4 list from APNIC and use it for the split.
+  /// Fetch a fresh China IPv4 list from Loyalsoldier/geoip's cn.txt and use
+  /// it for the split.
   static Future<void> updateChnroute() =>
       _channel.invokeMethod<void>('updateChnroute');
 }

@@ -2,19 +2,17 @@
 
 // The rule book: the mainland-China IPv4 CIDR set the split tunnel keeps on
 // the phone's own network. It is embedded at build time (internal/chnroute);
-// the app can refresh it from APNIC's delegated stats (the same source
-// cmd/genchnroute reads) without a new build. A refreshed list is stored in
-// the app's files directory and used from then on.
+// the app refreshes it from Loyalsoldier/geoip's cn.txt (the source the iOS
+// client uses) without a new build. A refreshed list is stored in the app's
+// files directory and used from then on.
 
 package mobile
 
 import (
 	"bufio"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
-	"math/bits"
 	"net/http"
 	"net/netip"
 	"os"
@@ -29,11 +27,14 @@ import (
 )
 
 const (
-	apnicStatsURL = "https://ftp.apnic.net/apnic/stats/apnic/delegated-apnic-latest"
-	bookFile      = "chnroute.txt"
-	// The bare Go client gets 429 from the stats host; a plain UA does not.
-	apnicUA = "Yamabiko-Android/1 (chnroute refresh)"
+	bookFile = "chnroute.txt"
+	// The iOS client tries the CDN first and falls back to GitHub raw.
+	jsdelivrCNURL = "https://cdn.jsdelivr.net/gh/Loyalsoldier/geoip@release/text/cn.txt"
+	githubCNURL   = "https://raw.githubusercontent.com/Loyalsoldier/geoip/release/text/cn.txt"
+	bookUA        = "Yamabiko-Android/1 (cn rule book refresh)"
 )
+
+var bookURLs = []string{jsdelivrCNURL, githubCNURL}
 
 var book struct {
 	sync.Mutex
@@ -61,18 +62,18 @@ func SetDataDir(dir string) {
 	}
 }
 
-// ChnrouteInfo is the rule book's date and size, e.g. "2026-12-17|8796".
+// ChnrouteInfo is the rule book's date and size, e.g. "2026-12-17|4139".
 func ChnrouteInfo() string {
 	book.Lock()
 	defer book.Unlock()
 	return book.date + "|" + strconv.Itoa(len(book.cidrs))
 }
 
-// UpdateChnroute fetches APNIC's delegated stats and replaces the rule book
-// with what they list for China. The new list is saved (when SetDataDir was
+// UpdateChnroute fetches Loyalsoldier/geoip's cn.txt and replaces the rule
+// book with its IPv4 entries. The new list is saved (when SetDataDir was
 // called) and takes effect for the next direct dial.
 func UpdateChnroute() error {
-	cidrs, err := fetchChinaCIDRs(apnicStatsURL)
+	cidrs, err := fetchChinaCIDRs()
 	if err != nil {
 		return err
 	}
@@ -94,7 +95,7 @@ func UpdateChnroute() error {
 
 func writeBook(path, date string, cidrs []string) error {
 	var b strings.Builder
-	b.WriteString("# China IPv4 CIDRs, refreshed by the app from APNIC delegated stats.\n")
+	b.WriteString("# China IPv4 CIDRs from Loyalsoldier/geoip release/text/cn.txt.\n")
 	b.WriteString("# date: " + date + "\n")
 	for _, c := range cidrs {
 		b.WriteString(c)
@@ -133,87 +134,91 @@ func readBook(path string) (string, []string, bool) {
 	return date, cidrs, true
 }
 
-func fetchChinaCIDRs(url string) ([]string, error) {
-	client := &http.Client{Timeout: 60 * time.Second}
+// fetchChinaCIDRs tries each cn.txt mirror in turn.
+func fetchChinaCIDRs() ([]string, error) {
+	client := &http.Client{Timeout: 45 * time.Second}
+	var last error
+	for _, u := range bookURLs {
+		cidrs, err := fetchCNURL(client, u)
+		if err != nil {
+			last = err
+			continue
+		}
+		return cidrs, nil
+	}
+	if last == nil {
+		last = errors.New("cn.txt listed no China IPv4 ranges")
+	}
+	return nil, last
+}
+
+func fetchCNURL(client *http.Client, url string) ([]string, error) {
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", apnicUA)
+	req.Header.Set("User-Agent", bookUA)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("APNIC stats: HTTP %s", resp.Status)
+		return nil, fmt.Errorf("cn.txt: HTTP %s", resp.Status)
 	}
-	cidrs, err := parseAPNIC(resp.Body)
+	cidrs, err := parseCNTxt(resp.Body)
 	if err != nil {
 		return nil, err
 	}
 	if len(cidrs) == 0 {
-		return nil, errors.New("APNIC stats listed no China IPv4 ranges")
+		return nil, errors.New("cn.txt listed no China IPv4 ranges")
 	}
 	return cidrs, nil
 }
 
-func parseAPNIC(r io.Reader) ([]string, error) {
-	var cidrs []string
+// parseCNTxt keeps the IPv4 entries of a Loyalsoldier cn.txt file: one CIDR
+// (or bare address) per line, comments and IPv6 lines skipped, deduplicated
+// and sorted by address then prefix length.
+func parseCNTxt(r io.Reader) ([]string, error) {
+	seen := make(map[string]bool)
+	var pref []netip.Prefix
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
 	for sc.Scan() {
-		f := strings.Split(sc.Text(), "|")
-		// apnic|CN|ipv4|1.0.1.0|256|20110414|allocated
-		if len(f) < 5 || f[1] != "CN" || f[2] != "ipv4" {
+		l := strings.TrimSpace(sc.Text())
+		if l == "" || strings.HasPrefix(l, "#") || strings.Contains(l, ":") {
 			continue
 		}
-		start, err := netip.ParseAddr(f[3])
-		if err != nil || !start.Is4() {
+		p, err := netip.ParsePrefix(l)
+		if err != nil {
+			a, e := netip.ParseAddr(l)
+			if e != nil || !a.Is4() {
+				continue
+			}
+			p = netip.PrefixFrom(a, 32)
+		}
+		if !p.IsValid() || !p.Addr().Is4() {
 			continue
 		}
-		count, err := strconv.ParseUint(f[4], 10, 64)
-		if err != nil || count == 0 || count > 0xFFFFFFFF {
+		key := p.String()
+		if seen[key] {
 			continue
 		}
-		for _, p := range rangeToCIDRs(start, uint32(count)) {
-			cidrs = append(cidrs, p.String())
-		}
+		seen[key] = true
+		pref = append(pref, p)
 	}
 	if err := sc.Err(); err != nil {
 		return nil, err
 	}
-	sort.Slice(cidrs, func(i, j int) bool {
-		return netip.MustParsePrefix(cidrs[i]).Addr().Less(netip.MustParsePrefix(cidrs[j]).Addr())
+	sort.Slice(pref, func(i, j int) bool {
+		if c := pref[i].Addr().Compare(pref[j].Addr()); c != 0 {
+			return c < 0
+		}
+		return pref[i].Bits() < pref[j].Bits()
 	})
-	return cidrs, nil
-}
-
-// rangeToCIDRs splits [start, start+count) into the minimal set of aligned
-// CIDRs (same routine as cmd/genchnroute).
-func rangeToCIDRs(start netip.Addr, count uint32) []netip.Prefix {
-	sb := start.As4()
-	s := binary.BigEndian.Uint32(sb[:])
-	var out []netip.Prefix
-	for count > 0 {
-		align := uint32(1) << 31
-		if s != 0 {
-			align = uint32(1) << bits.TrailingZeros32(s)
-		}
-		size := uint32(1) << (bits.Len32(count) - 1)
-		if align < size {
-			size = align
-		}
-		plen := 32 - bits.TrailingZeros32(size)
-		var a [4]byte
-		binary.BigEndian.PutUint32(a[:], s)
-		out = append(out, netip.PrefixFrom(netip.AddrFrom4(a), plen))
-		next := s + size
-		count -= size
-		if next < s {
-			break
-		}
-		s = next
+	cidrs := make([]string, len(pref))
+	for i, p := range pref {
+		cidrs[i] = p.String()
 	}
-	return out
+	return cidrs, nil
 }

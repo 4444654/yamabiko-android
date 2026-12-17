@@ -23,7 +23,9 @@ iOS trial does not have:
   `tsubasa://` share-link parser (`lib/models.dart`), rule/global split,
   loss-counter stats, rate chart, latency / channel / PMTU / counters, per-hop
   tracks, theme (自动 / 浅色 / 深色 + six Shinkansen accent palettes), the
-  chnRoute rule book's date and size with 立即更新, VPN toggle, diagnostics log.
+  chnRoute rule book's date and size with 立即更新 (Loyalsoldier/geoip cn.txt,
+  4,139 IPv4 CIDRs, refreshed every 7 days; `mobile/chnroute.go`), VPN toggle,
+  diagnostics log.
 
 `packages/yamabiko_core/android/` is the plugin's Android platform: a Kotlin
 MethodChannel bridge (`YamabikoCorePlugin.kt`) to the core, plus

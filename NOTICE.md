@@ -41,3 +41,7 @@ and the Go module files needed to bind the core for Android.
   (`mobile/trial/android/app/libs/hev-socks5-tunnel.aar`, unmodified prebuilt
   AAR from its GitHub release) — MIT License, Copyright (c) 2020-2026 heiher.
   Used as the Android tun2socks behind the system VPN.
+- Rule data: [`Loyalsoldier/geoip`](https://github.com/Loyalsoldier/geoip)
+  `release/text/cn.txt` — the mainland-China IPv4 CIDRs embedded in
+  `internal/chnroute/chnroute.txt` and refreshed in place by the app
+  (`mobile/chnroute.go`). Same source as the iOS client.

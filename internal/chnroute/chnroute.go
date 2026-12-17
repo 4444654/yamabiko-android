@@ -2,8 +2,9 @@
 
 // Package chnroute provides the embedded set of China IPv4 CIDRs that yamabiko's
 // split tunnel keeps on the direct path (everything else goes through the
-// tunnel). The data is baked in at build time from APNIC delegated stats; refresh
-// it with `go run ./cmd/genchnroute` and rebuild. Zero external deps.
+// tunnel). The data is baked in at build time from Loyalsoldier/geoip's
+// cn.txt (the source the iOS client uses); refresh it with
+// `go run ./cmd/genchnroute` and rebuild. Zero external deps.
 package chnroute
 
 import (
@@ -15,8 +16,8 @@ import (
 //go:embed chnroute.txt
 var raw string
 
-// Date returns the date the embedded list was generated from APNIC data, in
-// YYYY-MM-DD form ("" if the file carries none).
+// Date returns the date the embedded list was generated (YYYY-MM-DD, "" if
+// the file carries none).
 func Date() string {
 	for _, l := range strings.SplitN(raw, "\n", 8) {
 		if s, ok := strings.CutPrefix(l, "# date: "); ok {
