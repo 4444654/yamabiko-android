@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Handler
@@ -184,7 +185,7 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
         // still up takes the TUN's own address (172.19.0.1) and loops back
         // into this app — the handshake then times out.
         val deadline = System.currentTimeMillis() + 4000
-        while (System.currentTimeMillis() < deadline && vpnUp()) {
+        while (System.currentTimeMillis() < deadline && anyVpnUp()) {
             try {
                 Thread.sleep(30)
             } catch (_: InterruptedException) {
@@ -193,22 +194,27 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
         }
     }
 
-    /** Whether this app's own VPN is the active network. */
-    private fun vpnUp(): Boolean = vpnUpBy(android.os.Process.myUid())
+    /**
+     * Whether this app's own VPN is up. NetworkCapabilities.getOwnerUid() is
+     * cleared for apps without location permission, so ownership is marked by
+     * the service itself (same process) once establish() has returned.
+     */
+    private fun vpnUp(): Boolean =
+        System.getProperty(PROP_VPN_OURS) == "1" && anyVpnUp()
 
-    /** Whether the active VPN network belongs to [uid] (any VPN when < 0). */
-    private fun vpnUpBy(uid: Int): Boolean {
+    /** Whether a VPN network exists at all (ours or another app's). */
+    private fun anyVpnUp(): Boolean {
         val ctx = appContext ?: return false
         val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return false
-        val net = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(net) ?: return false
-        if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return false
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            // A VPN not ours (another app's) must not count as ours.
-            return caps.ownerUid == uid
+        fun isVpn(n: Network?): Boolean {
+            if (n == null) return false
+            val caps = cm.getNetworkCapabilities(n) ?: return false
+            return caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
         }
-        return true
+        if (isVpn(cm.activeNetwork)) return true
+        for (n in cm.allNetworks) if (isVpn(n)) return true
+        return false
     }
 
     /** Polls until [vpnUp] or [ms] passes; true when it came up. */
@@ -251,5 +257,8 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
         private const val EXTRA_SOCKS = "socks"
         private const val EXTRA_RULE = "rule"
         private const val DEFAULT_SOCKS = "127.0.0.1:31980"
+
+        /** Set by YamabikoVpnService (same process) once establish() returned. */
+        const val PROP_VPN_OURS = "yamabiko.vpn.ours"
     }
 }

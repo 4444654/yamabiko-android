@@ -64,6 +64,9 @@ class YamabikoVpnService : VpnService() {
         }
         tun = pfd
         running = true
+        // Same process as the plugin: tells "our VPN is up" apart from any
+        // other app's VPN (getOwnerUid is cleared without location permission).
+        System.setProperty("yamabiko.vpn.ours", "1")
 
         // The Go router first: hev-socks5-tunnel dials its endpoint right away.
         Thread({
@@ -90,6 +93,12 @@ class YamabikoVpnService : VpnService() {
 
     override fun onDestroy() {
         running = false
+        System.setProperty("yamabiko.vpn.ours", "0")
+        // The router stops here: closing its listener ends it at once.
+        try {
+            mobile.Mobile.stopRouter()
+        } catch (_: Throwable) {
+        }
         // Let the system drop the interface first, so a dial made right
         // after cannot loop into a tunnel that is on its way out.
         super.onDestroy()
@@ -101,10 +110,6 @@ class YamabikoVpnService : VpnService() {
         val t = Thread({
             try {
                 TProxyService.TProxyStopService()
-            } catch (_: Throwable) {
-            }
-            try {
-                mobile.Mobile.stopRouter()
             } catch (_: Throwable) {
             }
             try {

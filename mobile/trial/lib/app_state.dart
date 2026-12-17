@@ -71,6 +71,7 @@ class AppState extends ChangeNotifier {
   Timer? _hopTimer;
   List<String> _hopNames = const [];
   int _hopIndex = 0;
+  bool _vpnExpected = false;
   int _lastBytesUp = 0;
   int _lastBytesDown = 0;
   DateTime? _lastSample;
@@ -183,16 +184,24 @@ class AppState extends ChangeNotifier {
         up = false;
       }
       if (!up) {
+        _vpnExpected = false;
         // No system VPN, no tunnel: end the core (it holds its port) so a
-        // retry starts from a clean state.
+        // retry starts from a clean state, and drop any VPN that still came up.
+        try {
+          await YamabikoCore.stopVpn();
+        } catch (_) {}
         try {
           await YamabikoCore.stop();
         } catch (_) {}
         conn = ConnState.error;
         lastError = '系统 VPN 未获授权（或另一 VPN 正在运行）—— 再点「连接」并在弹窗里允许';
       }
-      if (up) _startHop(node);
+      if (up) {
+        _vpnExpected = true;
+        _startHop(node);
+      }
     } catch (e) {
+      _vpnExpected = false;
       _stopHop();
       conn = ConnState.error;
       lastError = _cleanError(e.toString());
@@ -214,6 +223,7 @@ class AppState extends ChangeNotifier {
   Future<void> stop() async {
     _stopPolling();
     _stopHop();
+    _vpnExpected = false;
     try {
       await YamabikoCore.stopVpn();
     } catch (_) {}
@@ -431,6 +441,7 @@ class AppState extends ChangeNotifier {
         final err = await YamabikoCore.lastError();
         _stopPolling();
         _stopHop();
+        _vpnExpected = false;
         try {
           await YamabikoCore.stopVpn();
         } catch (_) {}
@@ -440,6 +451,26 @@ class AppState extends ChangeNotifier {
         return;
       }
     } catch (_) {}
+
+    // The system can take the VPN down under us (revoked, another VPN
+    // raised): stop saying connected when the interface is gone.
+    if (_vpnExpected) {
+      try {
+        final v = await YamabikoCore.vpnActive();
+        if (!v) {
+          _stopPolling();
+          _stopHop();
+          _vpnExpected = false;
+          try {
+            await YamabikoCore.stop();
+          } catch (_) {}
+          conn = ConnState.error;
+          lastError = '系统 VPN 已断开 —— 再点「连接」重试';
+          notifyListeners();
+          return;
+        }
+      } catch (_) {}
+    }
 
     StatsSnapshot? s;
     try {
