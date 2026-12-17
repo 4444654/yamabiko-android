@@ -40,7 +40,11 @@ TSUBASA_PASSWORD='a long random secret' \
 ```
 
 Add `-multi` to serve more than one client; each then needs a `tun-addr` of
-its own.
+its own. tsubasa's
+[`deploy/exit.toml.example`](https://github.com/AFK-in-RL/tsubasa/blob/main/deploy/exit.toml.example)
+is this command as a config file, each line explained, beside the
+`yamabiko.toml` that goes with it; its `deploy/systemd/` has a unit to keep
+the server running.
 
 **2. A config file**, `yamabiko.toml`, on your computer:
 

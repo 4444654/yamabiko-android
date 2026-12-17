@@ -24,7 +24,7 @@ TSUBASA_PASSWORD='a long random secret' \
   tsubasa-tun -mode server -tun-addr 10.9.0.1/24 -gateway -fec -obfs -streams
 ```
 
-複数のクライアントを受け入れるには `-multi` を加えます。その場合、クライアントごとに別の `tun-addr` が必要です。
+複数のクライアントを受け入れるには `-multi` を加えます。その場合、クライアントごとに別の `tun-addr` が必要です。tsubasa の [`deploy/exit.toml.example`](https://github.com/AFK-in-RL/tsubasa/blob/main/deploy/exit.toml.example) は、このコマンドを設定ファイルにしたものです。各行に説明があり、対になる `yamabiko.toml` も載せてあります。サーバーを常時動かすためのユニットは tsubasa の `deploy/systemd/` にあります。
 
 **2. 設定ファイル。** 手元のコンピュータに `yamabiko.toml` を置きます。
 
