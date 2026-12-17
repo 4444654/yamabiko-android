@@ -77,7 +77,8 @@ class SettingsPage extends StatelessWidget {
                           const Text(
                             '基于 AFK-in-RL/yamabiko 的 Go 核心（代理模式），'
                             '经 gomobile 绑定运行在本机。系统 VPN 由 VpnService 建 TUN，'
-                            '包进 gVisor netstack 后逐条流送进核心的 SOCKS 代理，再走 tsubasa 隧道。',
+                            '交给 hev-socks5-tunnel（tun2socks），每条流先过内置的 SOCKS5 分流路由'
+                            '（规则模式国内直连、其余走核心），再走 tsubasa 隧道。',
                             style: TextStyle(fontSize: 12, color: YamabikoColors.greyText, height: 1.5),
                           ),
                         ],

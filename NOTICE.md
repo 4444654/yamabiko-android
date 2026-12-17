@@ -13,9 +13,12 @@ and the Go module files needed to bind the core for Android.
 
 - `mobile/trial/android/` — new Android platform for the Flutter app:
   package `dev.yamabiko.yamabiko_trial`, `MainActivity`, and
-  `YamabikoVpnService` (a Kotlin `VpnService` tun2socks that raises a TUN
-  interface and relays TCP/UDP flows to the proxy the Go core listens on at
-  `127.0.0.1:1080`, making the proxy-mode core a full-device VPN).
+  `YamabikoVpnService` (a Kotlin `VpnService` that raises a TUN interface and
+  hands its descriptor to hev-socks5-tunnel, see Third-party below). The
+  flows are served by `mobile/router.go`: a SOCKS5 router that passes them to
+  the Go core's local proxy (`127.0.0.1:1080`) and, in rule mode, dials
+  mainland-China destinations out of the phone directly (`mobile/split.go`).
+  `mobile/socks5.go` is the SOCKS5 client (CONNECT + UDP ASSOCIATE).
 - `mobile/trial/lib/` — the UI rewritten into three pages (运行 / 节点 / 设置):
   `app_state.dart`, `config.dart`, `models.dart`, `widgets.dart`,
   `pages/{run_page,nodes_page,settings_page}.dart`; `main.dart` rewritten.
@@ -31,3 +34,10 @@ and the Go module files needed to bind the core for Android.
 - `mobile/trial/tool/build_android_core.sh` — build script for the Go core
   AAR (`gomobile bind -target=android ./mobile`).
 - `mobile/trial/README.md` — Android build notes added.
+
+## Third-party
+
+- [`hev-socks5-tunnel`](https://github.com/heiher/hev-socks5-tunnel) 2.21.0
+  (`mobile/trial/android/app/libs/hev-socks5-tunnel.aar`, unmodified prebuilt
+  AAR from its GitHub release) — MIT License, Copyright (c) 2020-2026 heiher.
+  Used as the Android tun2socks behind the system VPN.

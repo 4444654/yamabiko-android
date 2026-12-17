@@ -3,17 +3,25 @@ package dev.yamabiko.yamabiko_trial
 import android.content.Intent
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
+import hev.htproxy.TProxyService
+import java.io.File
+import java.net.InetSocketAddress
+import java.net.Socket
 
 /**
- * The tunnel that puts the phone's traffic through the core.
+ * The system VPN.
  *
- * A TUN interface is raised with the whole IPv4 table routed into it; its
- * packets go to the Go data plane ([mobile.Mobile.startTun]), which terminates
- * them in a gVisor stack and dials every flow through the core's local SOCKS5
- * proxy — that is the same proxy mode the trial app on iOS runs. The
- * application itself is excluded from the VPN (addDisallowedApplication): the
- * core's own sockets to the exit leave the phone directly, so they are not
- * routed back into the interface they feed.
+ * A TUN is raised with the public IPv4 ranges and all of IPv6 routed into it;
+ * its file descriptor goes to hev-socks5-tunnel (the tun2socks TsuXray also
+ * ships, v2.21.0), which turns every TCP/UDP flow into SOCKS5. That SOCKS5
+ * endpoint is the Go router in mobile/router.go on 127.0.0.1:1081: it hands
+ * the flow to the core's SOCKS5 proxy (127.0.0.1:1080 → tunnel) and, in rule
+ * mode, dials mainland-China destinations out of the phone directly.
+ *
+ * The application is excluded from the VPN (addDisallowedApplication): the
+ * core's own sockets to the exit — and the router's direct dials — leave the
+ * phone on its ordinary network instead of looping back into the interface
+ * they feed.
  */
 class YamabikoVpnService : VpnService() {
     private var tun: ParcelFileDescriptor? = null
@@ -24,13 +32,21 @@ class YamabikoVpnService : VpnService() {
         if (running) return START_STICKY
         val socks = intent?.getStringExtra(EXTRA_SOCKS) ?: "127.0.0.1:1080"
         val rule = intent?.getBooleanExtra(EXTRA_RULE, true) ?: true
+
         val pfd = try {
             Builder()
                 .setSession("Yamabiko")
-                .addAddress(TUN_ADDR, 32)
-                .addRoute("0.0.0.0", 0)
-                .addDnsServer(DNS)
                 .setMtu(MTU)
+                .addAddress(TUN_V4, 30)
+                .addAddress(TUN_V6, 128)
+                .apply {
+                    for (r in PUBLIC_ROUTES) {
+                        val i = r.indexOf('/')
+                        addRoute(r.substring(0, i), r.substring(i + 1).toInt())
+                    }
+                }
+                .addRoute("::", 0)
+                .addDnsServer(DNS)
                 .addDisallowedApplication(packageName)
                 .establish()
         } catch (_: Throwable) {
@@ -42,20 +58,38 @@ class YamabikoVpnService : VpnService() {
         }
         tun = pfd
         running = true
+
+        // The Go router first: hev-socks5-tunnel dials its endpoint right away.
         Thread({
             try {
-                mobile.Mobile.startTun(pfd.fd.toLong(), socks, MTU.toLong(), rule)
+                mobile.Mobile.startRouter(ROUTER, socks, rule)
             } catch (_: Throwable) {
             }
+        }, "yamabiko-router").start()
+        if (!waitPort(ROUTER_PORT)) {
             stopSelf()
-        }, "yamabiko-tunnel").start()
+            return START_NOT_STICKY
+        }
+
+        val yml = File(filesDir, "hev.yml")
+        val started = try {
+            yml.writeText(hevConfig())
+            TProxyService.TProxyStartService(yml.absolutePath, pfd.fd)
+        } catch (_: Throwable) {
+            false
+        }
+        if (!started) stopSelf()
         return START_STICKY
     }
 
     override fun onDestroy() {
         running = false
         try {
-            mobile.Mobile.stopTun()
+            TProxyService.TProxyStopService()
+        } catch (_: Throwable) {
+        }
+        try {
+            mobile.Mobile.stopRouter()
         } catch (_: Throwable) {
         }
         try {
@@ -66,11 +100,72 @@ class YamabikoVpnService : VpnService() {
         super.onDestroy()
     }
 
+    private fun hevConfig(): String =
+        """
+        tunnel:
+          mtu: $MTU
+          ipv4: $TUN_V4
+          ipv6: '$TUN_V6'
+          icmp: 'reply'
+        socks5:
+          port: $ROUTER_PORT
+          address: 127.0.0.1
+          udp: 'udp'
+        misc:
+          log-level: warn
+        """.trimIndent()
+
+    /** A quick probe: true once something accepts connections on port. */
+    private fun waitPort(port: Int): Boolean {
+        for (i in 0 until 30) {
+            try {
+                val s = Socket()
+                try {
+                    s.connect(InetSocketAddress("127.0.0.1", port), 200)
+                } finally {
+                    s.close()
+                }
+                return true
+            } catch (_: Throwable) {
+                try {
+                    Thread.sleep(100)
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        return false
+    }
+
     companion object {
         private const val EXTRA_SOCKS = "socks"
         private const val EXTRA_RULE = "rule"
-        private const val TUN_ADDR = "10.9.0.2"
+        private const val TUN_V4 = "172.19.0.1"
+        private const val TUN_V6 = "fd00::2"
+        private const val MTU = 1500
         private const val DNS = "1.1.1.1"
-        private const val MTU = 1380
+        private const val ROUTER = "127.0.0.1:1081"
+        private const val ROUTER_PORT = 1081
+
+        /** Public IPv4 space (LAN / private / reserved ranges stay direct). */
+        private val PUBLIC_ROUTES: List<String> = listOf(
+            "1.0.0.0/8", "2.0.0.0/7", "4.0.0.0/6", "8.0.0.0/7", "11.0.0.0/8", "12.0.0.0/6",
+            "16.0.0.0/4", "32.0.0.0/3", "64.0.0.0/3", "96.0.0.0/6", "100.0.0.0/10", "100.128.0.0/9",
+            "101.0.0.0/8", "102.0.0.0/7", "104.0.0.0/5", "112.0.0.0/5", "120.0.0.0/6", "124.0.0.0/7",
+            "126.0.0.0/8", "128.0.0.0/3", "160.0.0.0/5", "168.0.0.0/8", "169.0.0.0/9", "169.128.0.0/10",
+            "169.192.0.0/11", "169.224.0.0/12", "169.240.0.0/13", "169.248.0.0/14", "169.252.0.0/15", "169.255.0.0/16",
+            "170.0.0.0/7", "172.0.0.0/12", "172.32.0.0/11", "172.64.0.0/10", "172.128.0.0/9", "173.0.0.0/8",
+            "174.0.0.0/7", "176.0.0.0/4", "192.0.1.0/24", "192.0.3.0/24", "192.0.4.0/22", "192.0.8.0/21",
+            "192.0.16.0/20", "192.0.32.0/19", "192.0.64.0/18", "192.0.128.0/17", "192.1.0.0/16", "192.2.0.0/15",
+            "192.4.0.0/14", "192.8.0.0/13", "192.16.0.0/12", "192.32.0.0/11", "192.64.0.0/10", "192.128.0.0/11",
+            "192.160.0.0/13", "192.169.0.0/16", "192.170.0.0/15", "192.172.0.0/14", "192.176.0.0/12", "192.192.0.0/10",
+            "193.0.0.0/8", "194.0.0.0/7", "196.0.0.0/7", "198.0.0.0/12", "198.16.0.0/15", "198.20.0.0/14",
+            "198.24.0.0/13", "198.32.0.0/12", "198.48.0.0/15", "198.50.0.0/16", "198.51.0.0/18", "198.51.64.0/19",
+            "198.51.96.0/22", "198.51.101.0/24", "198.51.102.0/23", "198.51.104.0/21", "198.51.112.0/20", "198.51.128.0/17",
+            "198.52.0.0/14", "198.56.0.0/13", "198.64.0.0/10", "198.128.0.0/9", "199.0.0.0/8", "200.0.0.0/7",
+            "202.0.0.0/8", "203.0.0.0/18", "203.0.64.0/19", "203.0.96.0/20", "203.0.112.0/24", "203.0.114.0/23",
+            "203.0.116.0/22", "203.0.120.0/21", "203.0.128.0/17", "203.1.0.0/16", "203.2.0.0/15", "203.4.0.0/14",
+            "203.8.0.0/13", "203.16.0.0/12", "203.32.0.0/11", "203.64.0.0/10", "203.128.0.0/9", "204.0.0.0/6",
+            "208.0.0.0/4",
+        )
     }
 }

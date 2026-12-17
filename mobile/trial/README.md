@@ -9,12 +9,18 @@ gomobile-bound Go core (`mobile/mobile.go`, proxy mode) and adds two things the
 iOS trial does not have:
 
 - `android/app/src/main/kotlin/dev/yamabiko/yamabiko_trial/YamabikoVpnService.kt`
-  — a `VpnService` tun2socks. It raises a TUN interface and relays the TCP
-  connections and UDP flows the kernel hands it to the core's SOCKS proxy
-  (`127.0.0.1:1080`), so the proxy-mode core covers the whole device.
+  — a `VpnService`. It raises a TUN interface (public IPv4 ranges + all of
+  IPv6 routed in) and hands its file descriptor to
+  [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) 2.21.0
+  (`android/app/libs/hev-socks5-tunnel.aar`, MIT), the tun2socks that turns
+  every TCP/UDP flow into SOCKS5. The SOCKS5 endpoint is the Go router in
+  `mobile/router.go` (`127.0.0.1:1081`): it hands the flow to the core's SOCKS
+  proxy (`127.0.0.1:1080`) and, in rule mode, dials mainland-China
+  destinations out of the phone directly (`mobile/split.go`, chnRoute).
+  The app is kept out of its own VPN (`addDisallowedApplication`).
 - Three pages (运行 / 节点 / 设置) in `lib/`: node list and editing
   (`tsubasa://` links included), rule/global split, loss-counter stats, rate
-  chart, VPN toggle.
+  chart, VPN toggle, core logs.
 
 `packages/yamabiko_core/android/` is the plugin's Android platform: a Kotlin
 MethodChannel bridge (`YamabikoCorePlugin.kt`) to the core, plus
