@@ -118,6 +118,11 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     final toml = buildConfig(node, split: split);
     try {
+      // A previous attempt may have left the system VPN up: the core's own
+      // tunnel would then loop back into it. Take it down first.
+      try {
+        await YamabikoCore.stopVpn();
+      } catch (_) {}
       await YamabikoCore.start(toml);
       listening = await YamabikoCore.listening();
       conn = ConnState.connected;
@@ -132,6 +137,9 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       conn = ConnState.error;
       lastError = _cleanError(e.toString());
+      try {
+        await YamabikoCore.stopVpn();
+      } catch (_) {}
     }
     notifyListeners();
   }
@@ -247,6 +255,9 @@ class AppState extends ChangeNotifier {
       if (!running) {
         final err = await YamabikoCore.lastError();
         _stopPolling();
+        try {
+          await YamabikoCore.stopVpn();
+        } catch (_) {}
         conn = ConnState.error;
         lastError = err.isNotEmpty ? _cleanError(err) : '连接已断开';
         notifyListeners();
