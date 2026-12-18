@@ -42,6 +42,17 @@ func (f *flow) find(ok func([]byte) bool) []byte {
 	return nil
 }
 
+// batchOf is the packets as the adapter's reader hands them over: each with
+// its length in two bytes in front.
+func batchOf(packets ...[]byte) []byte {
+	var b []byte
+	for _, p := range packets {
+		b = append(b, byte(len(p)>>8), byte(len(p)))
+		b = append(b, p...)
+	}
+	return b
+}
+
 // question is the IPv4 packet of a DNS question for name's address, from the
 // adapter's address to a resolver.
 func question(id uint16, name string) []byte {
@@ -166,6 +177,21 @@ auto = false
 		t.Fatalf("the answer about a blocked name: % x, want NXDOMAIN to question 41, to the socket that asked", answer)
 	}
 
+	// A reader that has more than one packet waiting hands them over as a
+	// batch, and every packet of it is answered.
+	InputPackets(batchOf(question(43, "blocked.example"), question(44, "blocked.example")))
+	for _, id := range []uint16{43, 44} {
+		var reply []byte
+		for end := time.Now().Add(5 * time.Second); reply == nil && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			reply = f.find(func(p []byte) bool {
+				return len(p) >= 40 && p[9] == 17 && binary.BigEndian.Uint16(p[20:]) == 53 && binary.BigEndian.Uint16(p[28:]) == id
+			})
+		}
+		if reply == nil || reply[31]&0x0f != 3 {
+			t.Fatalf("the answer about the name of question %d in a batch: % x", id, reply)
+		}
+	}
+
 	var got struct {
 		Status int
 		Body   string
@@ -182,5 +208,6 @@ auto = false
 		t.Fatalf("GET /status with no tunnel: %+v (%v)", got, err)
 	}
 	InputPacket(question(42, "blocked.example")) // with no tunnel: dropped, and no harm
-	StopTunnel()                                 // and a second stop does nothing
+	InputPackets(batchOf(question(43, "blocked.example")))
+	StopTunnel() // and a second stop does nothing
 }

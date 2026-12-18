@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -156,7 +157,7 @@ class YamabikoVpnService : VpnService() {
         starting = false
         Log.i(TAG, "tunnel up: $settingsJson")
 
-        val r = Thread({ readLoop(input.channel) }, "yamabiko-tun-read")
+        val r = Thread({ readLoop(input, input.channel) }, "yamabiko-tun-read")
         reader = r
         r.start()
         // The core can end by itself (the last path gone): take the VPN down
@@ -185,8 +186,9 @@ class YamabikoVpnService : VpnService() {
     }
 
     /** Reads the adapter for as long as the tunnel runs: each packet goes to the core. */
-    private fun readLoop(ch: FileChannel) {
+    private fun readLoop(input: FileInputStream, ch: FileChannel) {
         val buf = ByteBuffer.allocateDirect(65535)
+        val batch = ByteArrayOutputStream(64 * 1500)
         while (running) {
             buf.clear()
             val n = try {
@@ -198,14 +200,44 @@ class YamabikoVpnService : VpnService() {
             }
             if (n <= 0) continue
             if (!running) break
-            val packet = ByteArray(n)
-            buf.flip()
-            buf.get(packet)
+            batch.reset()
+            putPacket(batch, buf, n)
+            // What the adapter has waiting beyond the packet just read goes in the same batch:
+            // one call through the binding for each packet is what costs.
+            var count = 1
+            while (count < 64) {
+                val waiting = try {
+                    input.available()
+                } catch (_: Throwable) {
+                    0
+                }
+                if (waiting <= 0) break
+                buf.clear()
+                val m = try {
+                    ch.read(buf)
+                } catch (_: Throwable) {
+                    -1
+                }
+                if (m <= 0) break
+                putPacket(batch, buf, m)
+                count++
+            }
+            if (!running) break
             try {
-                mobile.Mobile.inputPacket(packet)
+                mobile.Mobile.inputPackets(batch.toByteArray())
             } catch (_: Throwable) {
             }
         }
+    }
+
+    /** Adds the n bytes just read into buf to the batch: the length in two bytes, then the packet. */
+    private fun putPacket(batch: ByteArrayOutputStream, buf: ByteBuffer, n: Int) {
+        batch.write((n shr 8) and 0xff)
+        batch.write(n and 0xff)
+        buf.flip()
+        val packet = ByteArray(n)
+        buf.get(packet)
+        batch.write(packet)
     }
 
     /** A start that did not come up: take what is left down and drop the service. */
