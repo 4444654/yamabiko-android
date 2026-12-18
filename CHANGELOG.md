@@ -76,6 +76,22 @@ server of any release candidate works with it.
   stays in `mobile/trial`, where the build runs it in a simulator.
   `mobile/vpn/README.md` says what is checked and what is not.
 
+### Fixed after the tag
+
+- **The panel's Start button did nothing on Windows** where yamabiko needs
+  administrator rights, which is the adapter mode. The panel asks for the
+  rights through PowerShell and started it detached; a PowerShell with no
+  console runs nothing and ends as if all were well, so no prompt came and
+  yamabiko was not started. It is now started with a console that is not
+  shown, and a start that is refused or fails is said in the panel. The
+  release's Windows archive has been replaced by one whose panel has the
+  fix, beside the `yamabiko.exe` of the tag; the release page says which
+  archive is which. Run in testing: PowerShell as the panel starts it, and
+  the panel's command without its request for rights. The system's prompt
+  for rights was answered by no one there. The Windows archives of rc.2
+  and rc.2.1 keep the fault: with them, start `yamabiko.exe` from a
+  terminal opened as Administrator, and the panel finds it.
+
 ## 1.0.0-rc.2.1 — 2026-12-15
 
 rc.2 built against tsubasa 1.0.0-rc.2.1, whose streams no longer stand still
