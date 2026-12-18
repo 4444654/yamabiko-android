@@ -54,6 +54,7 @@ done
 kill $GRANT_PID 2>/dev/null || true
 if ! grep -q TUNNEL_UP "$RUNNER_TEMP/tunnel-test.log" 2>/dev/null; then
   cat "$RUNNER_TEMP/tunnel-test.log"
+  adb logcat -d -s YamabikoVpn:* YamabikoCore:* 2>/dev/null | tail -120 || true
   exit 1
 fi
 
@@ -67,6 +68,7 @@ set -e
 cat "$RUNNER_TEMP/tunnel-test.log"
 if [ $STATUS -ne 0 ]; then
   echo "integration test failed: $STATUS"
+  adb logcat -d -s YamabikoVpn:* YamabikoCore:* 2>/dev/null | tail -120 || true
   exit $STATUS
 fi
 echo "$OUT" | grep -q "^200 262144$"

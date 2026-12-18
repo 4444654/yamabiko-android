@@ -43,7 +43,8 @@ Future<void> pumpUntil(
     if (done()) return;
   }
   fail(
-    '$why (conn=${AppState.instance.conn}, error=${AppState.instance.lastError})',
+    '$why (conn=${AppState.instance.conn}, error=${AppState.instance.lastError})\n'
+    '${AppState.instance.errorLogs}',
   );
 }
 
