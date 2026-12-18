@@ -8,9 +8,10 @@ set -euo pipefail
 
 cd "$GITHUB_WORKSPACE/mobile/trial"
 
-# The exit (UDP on loopback, reached through adb reverse) serves a page and
-# echoes UDP. The page is fetched from the shell's uid — which takes the
-# system VPN — to see the tunnel's byte counters move.
+# The exit (UDP on the host's loopback: the emulator reaches it as
+# 10.0.2.2, its NAT's alias for the host) serves a page and echoes UDP. The
+# page is fetched from the shell's uid — which takes the system VPN — to see
+# the tunnel's byte counters move.
 go build -o "$RUNNER_TEMP/trialexit" ./tool/trialexit
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o "$RUNNER_TEMP/httpget" ./tool/httpget
 "$RUNNER_TEMP/trialexit" -listen 127.0.0.1:15300 -password ci-only-for-this-run \
@@ -23,7 +24,6 @@ PAGE=$(awk '/^page/ {print $2}' "$RUNNER_TEMP/trialexit.log")
 test -n "$PAGE"
 echo "page: $PAGE"
 
-adb reverse tcp:15300 tcp:15300
 adb push "$RUNNER_TEMP/httpget" /data/local/tmp/httpget
 adb shell chmod 755 /data/local/tmp/httpget
 
@@ -41,7 +41,7 @@ adb shell appops set dev.yamabiko.yamabiko_trial ACTIVATE_VPN allow
 GRANT_PID=$!
 
 flutter test integration_test/tunnel_test.dart -d emulator-5554 \
-  --dart-define=EXIT=127.0.0.1:15300 \
+  --dart-define=EXIT=10.0.2.2:15300 \
   --dart-define=PASSWORD=ci-only-for-this-run \
   --dart-define=PAGE="$PAGE" \
   --dart-define=PAGE_BYTES=262144 > "$RUNNER_TEMP/tunnel-test.log" 2>&1 &

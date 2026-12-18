@@ -5,13 +5,14 @@
 // and the run page says it is connected. A page fetched from another process
 // goes through the tunnel and the run page's counters show it.
 //
-// Run against an exit built from tool/trialexit (UDP 127.0.0.1:15300 on the
-// machine the device is attached to, with `adb reverse tcp:15300 tcp:15300`);
-// the system's VPN permission is granted first so no dialog comes up:
+// Run against an exit built from tool/trialexit (UDP on 127.0.0.1:15300 on the
+// machine running the device; an emulator reaches that loopback as 10.0.2.2,
+// a phone at the machine's own address); the system's VPN permission is
+// granted first so no dialog comes up:
 //
 //	adb shell appops set dev.yamabiko.yamabiko_trial ACTIVATE_VPN allow
 //	flutter test integration_test/tunnel_test.dart -d <device> \
-//	    --dart-define=EXIT=127.0.0.1:15300 --dart-define=PASSWORD=... \
+//	    --dart-define=EXIT=10.0.2.2:15300 --dart-define=PASSWORD=... \
 //	    --dart-define=PAGE=http://<the page trialexit printed>/ --dart-define=PAGE_BYTES=262144
 //
 // TUNNEL_UP is printed once connected, for the caller that fetches PAGE from

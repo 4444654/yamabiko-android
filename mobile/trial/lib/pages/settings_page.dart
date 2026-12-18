@@ -152,33 +152,38 @@ class _SettingsPageState extends State<SettingsPage> {
                     const _SectionLabel('运行诊断'),
                     AppCard(
                       padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                        ),
-                        leading: Icon(
-                          Icons.bug_report_outlined,
-                          color: YamabikoColors.green,
-                          size: 22,
-                        ),
-                        title: const Text(
-                          '诊断日志',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
+                      // ListTile paints its ink on the nearest Material; with none
+                      // inside the card it falls behind the card's colour.
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 8,
                           ),
-                        ),
-                        trailing: const Icon(
-                          Icons.chevron_right,
-                          color: YamabikoColors.greyText,
-                        ),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const LogsPage(),
+                          leading: Icon(
+                            Icons.bug_report_outlined,
+                            color: YamabikoColors.green,
+                            size: 22,
+                          ),
+                          title: const Text(
+                            '诊断日志',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
                             ),
-                          );
-                        },
+                          ),
+                          trailing: const Icon(
+                            Icons.chevron_right,
+                            color: YamabikoColors.greyText,
+                          ),
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const LogsPage(),
+                              ),
+                            );
+                          },
+                        ),
                       ),
                     ),
                     const SizedBox(height: 22),
