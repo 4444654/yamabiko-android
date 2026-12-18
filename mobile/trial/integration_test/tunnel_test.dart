@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+// The tunnel mode on an Android device, as it is installed: the application
+// raises the system VPN, the core brings the tunnel up against a test exit,
+// and the run page says it is connected. A page fetched from another process
+// goes through the tunnel and the run page's counters show it.
+//
+// Run against an exit built from tool/trialexit (UDP 127.0.0.1:15300 on the
+// machine the device is attached to, with `adb reverse tcp:15300 tcp:15300`);
+// the system's VPN permission is granted first so no dialog comes up:
+//
+//	adb shell appops set dev.yamabiko.yamabiko_trial ACTIVATE_VPN allow
+//	flutter test integration_test/tunnel_test.dart -d <device> \
+//	    --dart-define=EXIT=127.0.0.1:15300 --dart-define=PASSWORD=... \
+//	    --dart-define=PAGE=http://<the page trialexit printed>/ --dart-define=PAGE_BYTES=262144
+//
+// TUNNEL_UP is printed once connected, for the caller that fetches PAGE from
+// another process then; the test waits for the tunnel's byte counters to move.
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yamabiko_core/yamabiko_core.dart';
+import 'package:yamabiko_trial/app_state.dart';
+import 'package:yamabiko_trial/main.dart';
+import 'package:yamabiko_trial/models.dart';
+
+const exitAt = String.fromEnvironment('EXIT');
+const password = String.fromEnvironment('PASSWORD');
+const pageBytes = int.fromEnvironment('PAGE_BYTES');
+
+/// Pumps frames until [done] says so, for [limit] at most.
+Future<void> pumpUntil(
+  WidgetTester tester,
+  bool Function() done, {
+  required String why,
+  Duration limit = const Duration(seconds: 90),
+}) async {
+  final until = DateTime.now().add(limit);
+  while (DateTime.now().isBefore(until)) {
+    await tester.pump(const Duration(milliseconds: 200));
+    if (done()) return;
+  }
+  fail(
+    '$why (conn=${AppState.instance.conn}, error=${AppState.instance.lastError})',
+  );
+}
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'the system VPN comes up, a page goes through the tunnel, and it stops',
+    (tester) async {
+      expect(
+        exitAt,
+        isNotEmpty,
+        reason: 'EXIT was not given: see the top of this file',
+      );
+
+      // One node already: the exit on the machine the device is attached to.
+      final sp = await SharedPreferences.getInstance();
+      await sp.setString(
+        'nodes',
+        jsonEncode([
+          const NodeConfig(
+            name: 'test',
+            server: exitAt,
+            password: password,
+            obfs: false,
+            fec: false,
+            paths: 1,
+            transport: 'udp',
+          ).toJson(),
+        ]),
+      );
+      await sp.setInt('active', 0);
+      await sp.setString('split', 'global');
+
+      AppState.instance.themeMode = 'light';
+      AppState.instance.palette = 'yamabiko';
+      await tester.pumpWidget(const YamabikoApp());
+      await AppState.instance.load();
+
+      expect(await YamabikoCore.version(), isNotEmpty);
+      await pumpUntil(
+        tester,
+        () => find.text('连接').evaluate().isNotEmpty,
+        why: 'the run page did not offer to connect',
+        limit: const Duration(seconds: 30),
+      );
+      expect(AppState.instance.conn, ConnState.stopped);
+
+      await tester.tap(find.text('连接'));
+      await tester.pump();
+      await pumpUntil(
+        tester,
+        () => AppState.instance.conn == ConnState.connected,
+        why: 'the tunnel did not come up',
+        limit: const Duration(seconds: 90),
+      );
+      expect(await YamabikoCore.tunnelRunning(), isTrue);
+      expect(find.text('断开连接'), findsOneWidget);
+      // Tell the caller it may now fetch the page from another process.
+      // ignore: avoid_print
+      print('TUNNEL_UP');
+
+      // The page fetched from outside the application (the shell's uid goes
+      // through the VPN, the application's own does not) moves the tunnel's
+      // byte counters, which is what the run page shows.
+      await pumpUntil(
+        tester,
+        () => (AppState.instance.stats?.bytesDown ?? 0) > 0,
+        why: 'no traffic through the tunnel was counted',
+        limit: const Duration(seconds: 120),
+      );
+      expect(pageBytes, greaterThan(0));
+
+      await tester.tap(find.text('断开连接'));
+      await tester.pump();
+      await pumpUntil(
+        tester,
+        () => AppState.instance.conn == ConnState.stopped,
+        why: 'the tunnel did not stop',
+        limit: const Duration(seconds: 30),
+      );
+      expect(await YamabikoCore.tunnelRunning(), isFalse);
+      // ignore: avoid_print
+      print('TUNNEL_DOWN');
+    },
+  );
+}

@@ -1,0 +1,125 @@
+name: android
+
+# The phone application on an Android emulator: the Go core bound with
+# gomobile, the Flutter application built around it, and the tunnel mode
+# started against a test exit on the runner. The application's own uid is
+# excluded from the VPN (addDisallowedApplication), so the page is fetched
+# from the shell, whose uid goes through the VPN, and the test waits for the
+# tunnel's byte counters to show it.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master, main]
+    paths:
+      - "mobile/**"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/android.yml"
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.1
+          cache: true
+      - name: the core, bound for Android
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          go get golang.org/x/mobile/bind@latest
+          "$(go env GOPATH)/bin/gomobile" init
+          "$(go env GOPATH)/bin/gomobile" bind -target=android -androidapi 24 \
+            -o mobile/trial/packages/yamabiko_core/android/libs/yamabiko.aar ./mobile
+          ls -la mobile/trial/packages/yamabiko_core/android/libs/yamabiko.aar
+          # go get has moved the checkout's go.mod/go.sum to what x/mobile asks
+          # for; the build after this is from the two files as committed.
+          git checkout -- go.mod go.sum
+      - name: the tests that need no device
+        run: |
+          go test ./...
+          cd mobile/trial
+          flutter pub get
+          flutter test
+      - name: enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: the tunnel on an emulator, against an exit on this machine
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          cores: 4
+          ram-size: 4096
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim
+          script: |
+            set -euo pipefail
+            cd mobile/trial
+            go build -o "$RUNNER_TEMP/trialexit" ./tool/trialexit
+            go build -o "$RUNNER_TEMP/httpget" ./tool/httpget
+            "$RUNNER_TEMP/trialexit" -listen 127.0.0.1:15300 -password ci-only-for-this-run \
+              > "$RUNNER_TEMP/trialexit.log" 2>&1 &
+            EXIT_PID=$!
+            trap 'kill $EXIT_PID 2>/dev/null || true' EXIT
+            sleep 2
+            cat "$RUNNER_TEMP/trialexit.log"
+            PAGE=$(awk '/^page/ {print $2}' "$RUNNER_TEMP/trialexit.log")
+            test -n "$PAGE"
+            echo "page: $PAGE"
+
+            # The exit is reached on the emulator's own loopback through adb
+            # reverse; the shell's uid takes the system VPN the app raises.
+            adb reverse tcp:15300 tcp:15300
+            adb push "$RUNNER_TEMP/httpget" /data/local/tmp/httpget
+            adb shell chmod 755 /data/local/tmp/httpget
+            adb shell appops set dev.yamabiko.yamabiko_trial ACTIVATE_VPN allow
+
+            flutter test integration_test/tunnel_test.dart -d emulator-5554 \
+              --dart-define=EXIT=127.0.0.1:15300 \
+              --dart-define=PASSWORD=ci-only-for-this-run \
+              --dart-define=PAGE="$PAGE" \
+              --dart-define=PAGE_BYTES=262144 > "$RUNNER_TEMP/tunnel-test.log" 2>&1 &
+            TEST_PID=$!
+            for _ in $(seq 1 180); do
+              grep -q TUNNEL_UP "$RUNNER_TEMP/tunnel-test.log" 2>/dev/null && break
+              kill -0 $TEST_PID 2>/dev/null || break
+              sleep 1
+            done
+            if ! grep -q TUNNEL_UP "$RUNNER_TEMP/tunnel-test.log" 2>/dev/null; then
+              cat "$RUNNER_TEMP/tunnel-test.log"
+              exit 1
+            fi
+
+            OUT=$(adb shell "timeout 60 /data/local/tmp/httpget '$PAGE'" | tr -d '\r')
+            echo "httpget through the phone: $OUT"
+
+            set +e
+            wait $TEST_PID
+            STATUS=$?
+            set -e
+            cat "$RUNNER_TEMP/tunnel-test.log"
+            if [ $STATUS -ne 0 ]; then
+              echo "integration test failed: $STATUS"
+              exit $STATUS
+            fi
+            echo "$OUT" | grep -q "^200 262144$"
