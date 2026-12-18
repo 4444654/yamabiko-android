@@ -60,6 +60,7 @@ void main() {
         isNotEmpty,
         reason: 'EXIT was not given: see the top of this file',
       );
+      expect(pageBytes, greaterThan(0), reason: 'PAGE_BYTES was not given');
 
       // One node already: the exit on the machine the device is attached to.
       final sp = await SharedPreferences.getInstance();
@@ -104,20 +105,23 @@ void main() {
       );
       expect(await YamabikoCore.tunnelRunning(), isTrue);
       expect(find.text('断开连接'), findsOneWidget);
+      // The run page's byte counter before the page is fetched from outside.
+      final before = AppState.instance.stats?.bytesDown ?? 0;
       // Tell the caller it may now fetch the page from another process.
       // ignore: avoid_print
       print('TUNNEL_UP');
 
       // The page fetched from outside the application (the shell's uid goes
-      // through the VPN, the application's own does not) moves the tunnel's
-      // byte counters, which is what the run page shows.
+      // through the VPN, the application's own does not) comes to the read
+      // loop and into the core: bytesDown grows by the page's size.
       await pumpUntil(
         tester,
-        () => (AppState.instance.stats?.bytesDown ?? 0) > 0,
-        why: 'no traffic through the tunnel was counted',
+        () => (AppState.instance.stats?.bytesDown ?? 0) >= before + pageBytes,
+        why:
+            'the page did not come through the tunnel (bytesDown '
+            '${AppState.instance.stats?.bytesDown} from $before)',
         limit: const Duration(seconds: 120),
       );
-      expect(pageBytes, greaterThan(0));
 
       await tester.tap(find.text('断开连接'));
       await tester.pump();
