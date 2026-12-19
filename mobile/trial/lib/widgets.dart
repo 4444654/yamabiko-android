@@ -499,8 +499,10 @@ String formatCount(int n) {
     return '${s.endsWith('.0') ? s.substring(0, s.length - 2) : s}$unit';
   }
 
-  if (n < 1000000) return one(n / 1000, 'K');
-  if (n < 1000000000) return one(n / 1000000, 'M');
+  // The cut-offs leave room for the one decimal: 999,950 would round to
+  // "1000.0K", so it goes to the next unit as "1M".
+  if (n < 999950) return one(n / 1000, 'K');
+  if (n < 999950000) return one(n / 1000000, 'M');
   return one(n / 1000000000, 'G');
 }
 

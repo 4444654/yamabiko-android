@@ -383,6 +383,25 @@ class MetricTotals {
   int _lastRecovered = 0;
   bool _haveBase = false;
 
+  /// A new client's counters: moving to another exit (端口跳跃) starts one in
+  /// the core, and everything the snapshot holds belongs to the totals.
+  /// Unlike [fold], no comparison is made with the last reading — the new
+  /// counter may already have passed it if traffic was heavy after the move.
+  void startClient(StatsSnapshot s) {
+    if (!_haveBase) {
+      fold(s);
+      return;
+    }
+    bytesUp += s.bytesUp;
+    bytesDown += s.bytesDown;
+    delivered += s.delivered;
+    recovered += s.recovered;
+    _lastUp = s.bytesUp;
+    _lastDown = s.bytesDown;
+    _lastDelivered = s.delivered;
+    _lastRecovered = s.recovered;
+  }
+
   /// Fold one snapshot into the totals.
   void fold(StatsSnapshot s) {
     if (!_haveBase) {

@@ -41,6 +41,19 @@ void main() {
       expect(t.recovered, 3);
     });
 
+    test('a move\'s first reading is the new client\'s, whatever its size', () {
+      final t = MetricTotals();
+      t.fold(snap(up: 100, down: 1000, delivered: 5, recovered: 0));
+      // Heavy traffic after the move: the new counter is already above the
+      // old one; startClient adds it whole instead of subtracting.
+      t.startClient(snap(up: 10, down: 5000, delivered: 9, recovered: 1));
+      expect(t.bytesDown, 6000);
+      expect(t.delivered, 14);
+      expect(t.recovered, 1);
+      t.fold(snap(up: 20, down: 5200, delivered: 10, recovered: 1));
+      expect(t.bytesDown, 6200);
+    });
+
     test('reset clears the totals and the base', () {
       final t = MetricTotals();
       t.fold(snap(up: 10, down: 10, delivered: 1));
@@ -61,6 +74,14 @@ void main() {
       expect(formatCount(444839), '444.8K');
       expect(formatCount(1234567), '1.2M');
       expect(formatCount(2500000000), '2.5G');
+    });
+
+    test('rounds up into the next unit instead of 1000K', () {
+      expect(formatCount(999949), '999.9K');
+      expect(formatCount(999950), '1M');
+      expect(formatCount(999999), '1M');
+      expect(formatCount(999999999), '1G');
+      expect(formatCount(999950000), '1G');
     });
   });
 }

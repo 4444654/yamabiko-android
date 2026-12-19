@@ -88,6 +88,7 @@ class AppState extends ChangeNotifier {
   int get totalDelivered => totals.delivered;
   int get totalRecovered => totals.recovered;
   DateTime? _lastSample;
+  String? _lastActive; // the exit or node in use, from the status body
   bool _polling = false;
 
   NodeConfig? get activeNode => (activeIndex >= 0 && activeIndex < nodes.length)
@@ -471,6 +472,7 @@ class AppState extends ChangeNotifier {
     // body carries both the stats and the per-path table (multi-path
     // sessions only).
     StatsSnapshot? s;
+    String? activeNow;
     try {
       final raw = await YamabikoCore.tunnelControl('GET', '/status', '');
       if (raw.isNotEmpty) {
@@ -480,8 +482,11 @@ class AppState extends ChangeNotifier {
           paths = PathStat.listFromStatus(body);
           try {
             final m = jsonDecode(body);
-            if (m is Map && m['stats'] is Map) {
-              s = StatsSnapshot.tryDecode(jsonEncode(m['stats']));
+            if (m is Map) {
+              activeNow = m['active'] as String?;
+              if (m['stats'] is Map) {
+                s = StatsSnapshot.tryDecode(jsonEncode(m['stats']));
+              }
             }
           } catch (_) {}
         }
@@ -494,10 +499,19 @@ class AppState extends ChangeNotifier {
     }
 
     final now = DateTime.now();
-    // Fold the snapshot into the running totals. A counter below the last one
-    // is a fresh client in the core (an exit move through /switch), whose
-    // value is what it has counted so far -- not a counter running backwards.
-    totals.fold(s);
+    // Fold the snapshot into the running totals. A counter below the last
+    // reading is a fresh client in the core (an exit move through /switch),
+    // whose value is what it has counted so far -- not a counter running
+    // backwards. When the status names another exit than last time, the move
+    // is plain: the snapshot is a new client's counters whatever their size.
+    final moved =
+        activeNow != null && _lastActive != null && activeNow != _lastActive;
+    if (moved) {
+      totals.startClient(s);
+    } else {
+      totals.fold(s);
+    }
+    _lastActive = activeNow ?? _lastActive;
     if (_lastSample != null) {
       final dt = now.difference(_lastSample!).inMilliseconds / 1000.0;
       if (dt > 0.2) {
@@ -533,6 +547,7 @@ class AppState extends ChangeNotifier {
     _lastBytesDown = 0;
     totals.reset();
     _lastSample = null;
+    _lastActive = null;
     downKbps = 0;
     upKbps = 0;
     speedHistory.clear();
