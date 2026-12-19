@@ -11,6 +11,7 @@ package traffic
 
 import (
 	"encoding/json"
+	"net"
 	"net/netip"
 	"os"
 	"sort"
@@ -354,6 +355,50 @@ func (m *Meter) appAddLocked(app, route string, up, down uint64) {
 		m.apps[app] = c
 	}
 	c.add(route, up, down)
+}
+
+// Flow is one connection of the ledger as the connections page shows it: who
+// owns it, where to, which way and how many bytes so far.
+type Flow struct {
+	Proto  string `json:"proto"`
+	Local  string `json:"local"`
+	Remote string `json:"remote"`
+	Route  string `json:"route"`
+	App    string `json:"app,omitempty"`
+	Host   string `json:"host,omitempty"` // the destination's name, where the ledger knows it
+	Up     uint64 `json:"up"`
+	Down   uint64 `json:"down"`
+	SeenMS int64  `json:"seen_ms"` // milliseconds since the last byte
+}
+
+// Flows returns the live connections, the most recently seen first. A flow
+// that has carried nothing for flowLive is left out: the table keeps it only
+// while it is being counted.
+func (m *Meter) Flows() []Flow {
+	now := m.now()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]Flow, 0, len(m.flows))
+	for id, f := range m.flows {
+		if now.Sub(f.seen) > flowLive {
+			continue
+		}
+		fl := Flow{Proto: id.Proto, Local: id.Local, Remote: id.Remote, Route: f.route, App: f.app,
+			Up: f.up, Down: f.down, SeenMS: now.Sub(f.seen).Milliseconds()}
+		host := id.Remote
+		if h, _, err := net.SplitHostPort(id.Remote); err == nil {
+			host = h
+		}
+		fl.Host = m.names[host]
+		out = append(out, fl)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].SeenMS != out[j].SeenMS {
+			return out[i].SeenMS < out[j].SeenMS
+		}
+		return out[i].Remote < out[j].Remote
+	})
+	return out
 }
 
 // evictFlowLocked drops the least recently seen flow when the flow table is full.

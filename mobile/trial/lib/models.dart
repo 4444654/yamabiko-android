@@ -618,3 +618,223 @@ class TrafficSnapshot {
     }
   }
 }
+
+// ------------------------------------------------------------ 分流: names
+
+/// One rule about names: `suffix,example.com,proxy`, `domain,www.a.com,direct`
+/// or `keyword,gift,block`. The verdict is direct, proxy, block, or the name
+/// of a lane from [lanes].
+class NameRule {
+  String kind; // suffix | domain | keyword
+  String value;
+  String verdict;
+
+  NameRule(this.kind, this.value, this.verdict);
+
+  static const kinds = ['suffix', 'domain', 'keyword'];
+  static const verdicts = ['direct', 'proxy', 'block'];
+  static const _aliases = {
+    'domain-suffix': 'suffix',
+    'full': 'domain',
+    'domain-keyword': 'keyword',
+    'reject': 'block',
+  };
+
+  String get line => '$kind,${value.trim()},$verdict';
+
+  /// A route.rules line as a rule about names; null for an address rule.
+  static NameRule? parse(String line) {
+    final p = line.split(',');
+    if (p.length != 3) return null;
+    var kind = p[0].trim().toLowerCase();
+    kind = _aliases[kind] ?? kind;
+    if (!kinds.contains(kind)) return null;
+    var verdict = p[2].trim().toLowerCase();
+    verdict = _aliases[verdict] ?? verdict;
+    return NameRule(kind, p[1].trim(), verdict);
+  }
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind,
+    'value': value,
+    'verdict': verdict,
+  };
+
+  static NameRule? fromJson(dynamic j) {
+    if (j is! Map) return null;
+    final kind = '${j['kind'] ?? ''}';
+    final value = '${j['value'] ?? ''}'.trim();
+    final verdict = '${j['verdict'] ?? ''}'.trim();
+    if (!kinds.contains(kind) || value.isEmpty || verdict.isEmpty) return null;
+    return NameRule(kind, value, verdict);
+  }
+}
+
+/// What became of one name: one of the names desk's recent decisions.
+class NameDecision {
+  final String name, verdict, by, asked, routed, note, lane;
+  final List<String> addrs;
+  final int count;
+  final DateTime? at;
+
+  const NameDecision(
+    this.name,
+    this.verdict,
+    this.by,
+    this.asked,
+    this.routed,
+    this.addrs,
+    this.count,
+    this.at, [
+    this.note = '',
+    this.lane = '',
+  ]);
+
+  factory NameDecision.fromJson(Map<String, dynamic> j) => NameDecision(
+    '${j['name'] ?? ''}',
+    '${j['verdict'] ?? ''}',
+    '${j['by'] ?? ''}',
+    '${j['asked'] ?? ''}',
+    '${j['routed'] ?? ''}',
+    ((j['addrs'] as List?) ?? const []).map((e) => '$e').toList(),
+    (j['count'] as num?)?.toInt() ?? 0,
+    DateTime.tryParse('${j['at'] ?? ''}')?.toLocal(),
+    '${j['note'] ?? ''}',
+    '${j['lane'] ?? ''}',
+  );
+}
+
+/// GET /names: the desk's counters and its recent decisions.
+class NamesReport {
+  final bool enabled;
+  final Map<String, int> stats;
+  final List<NameDecision> recent;
+
+  const NamesReport(this.enabled, this.stats, this.recent);
+
+  int stat(String k) => stats[k] ?? 0;
+
+  static NamesReport? tryDecode(String body) {
+    try {
+      final j = jsonDecode(body);
+      if (j is! Map<String, dynamic> || j['enabled'] != true) return null;
+      final stats = <String, int>{};
+      final raw = j['stats'];
+      if (raw is Map) {
+        raw.forEach((k, v) {
+          if (v is num) stats['$k'] = v.toInt();
+        });
+      }
+      final recent = <NameDecision>[];
+      final rl = j['recent'];
+      if (rl is List) {
+        for (final e in rl) {
+          if (e is Map<String, dynamic>) recent.add(NameDecision.fromJson(e));
+        }
+      }
+      return NamesReport(true, stats, recent);
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/// One lane as /status lists it: the node it is set to, the one actually
+/// carrying its new connections, and how that node is doing.
+class LaneView {
+  final String name, exit, on, problem;
+  final bool closed, starting;
+  final int rttMs, connections, refused;
+  final double loss;
+
+  const LaneView({
+    required this.name,
+    required this.exit,
+    this.on = '',
+    this.closed = false,
+    this.starting = false,
+    this.rttMs = 0,
+    this.loss = 0,
+    this.connections = 0,
+    this.refused = 0,
+    this.problem = '',
+  });
+
+  factory LaneView.fromJson(Map<String, dynamic> j) => LaneView(
+    name: '${j['name'] ?? ''}',
+    exit: '${j['exit'] ?? ''}',
+    on: '${j['on'] ?? ''}',
+    closed: j['closed'] == true,
+    starting: j['starting'] == true,
+    rttMs: (j['rtt_ms'] as num?)?.toInt() ?? 0,
+    loss: (j['loss'] as num?)?.toDouble() ?? 0,
+    connections: (j['connections'] as num?)?.toInt() ?? 0,
+    refused: (j['refused'] as num?)?.toInt() ?? 0,
+    problem: '${j['problem'] ?? ''}',
+  );
+
+  /// The lanes of a /status body (empty when the run has none).
+  static List<LaneView> listFromStatus(String body) {
+    try {
+      final j = jsonDecode(body);
+      if (j is! Map) return const [];
+      final raw = j['lanes'];
+      if (raw is! List) return const [];
+      final out = <LaneView>[];
+      for (final e in raw) {
+        if (e is Map) {
+          out.add(LaneView.fromJson(e.cast<String, dynamic>()));
+        }
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+}
+
+/// One live connection of the ledger (GET /flows).
+class FlowRow {
+  final String proto, local, remote, route, app, host;
+  final int up, down, seenMs;
+
+  const FlowRow({
+    required this.proto,
+    required this.local,
+    required this.remote,
+    this.route = '',
+    this.app = '',
+    this.host = '',
+    this.up = 0,
+    this.down = 0,
+    this.seenMs = 0,
+  });
+
+  int get total => up + down;
+
+  factory FlowRow.fromJson(Map<String, dynamic> j) => FlowRow(
+    proto: '${j['proto'] ?? ''}',
+    local: '${j['local'] ?? ''}',
+    remote: '${j['remote'] ?? ''}',
+    route: '${j['route'] ?? ''}',
+    app: '${j['app'] ?? ''}',
+    host: '${j['host'] ?? ''}',
+    up: (j['up'] as num?)?.toInt() ?? 0,
+    down: (j['down'] as num?)?.toInt() ?? 0,
+    seenMs: (j['seen_ms'] as num?)?.toInt() ?? 0,
+  );
+
+  static List<FlowRow> listFrom(String body) {
+    try {
+      final j = jsonDecode(body);
+      if (j is! List) return const [];
+      final out = <FlowRow>[];
+      for (final e in j) {
+        if (e is Map) out.add(FlowRow.fromJson(e.cast<String, dynamic>()));
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+}

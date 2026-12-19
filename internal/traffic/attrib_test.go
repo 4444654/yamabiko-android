@@ -52,6 +52,32 @@ func TestMeterAttributesFlowsToApps(t *testing.T) {
 	}
 }
 
+func TestMeterFlowsListLiveOnes(t *testing.T) {
+	now := at(21)
+	m := New()
+	m.SetNow(func() time.Time { return now })
+	m.AddFlow("tcp", "10.9.0.2:40000", "91.108.56.117:443", RouteProxy, 10, 20)
+	m.Resolve("tcp", "10.9.0.2:40000", "91.108.56.117:443", "Telegram")
+	m.Learn("telegram.org", []netip.Addr{netip.MustParseAddr("91.108.56.117")})
+
+	fl := m.Flows()
+	if len(fl) != 1 {
+		t.Fatalf("flows = %+v", fl)
+	}
+	f := fl[0]
+	if f.Proto != "tcp" || f.Local != "10.9.0.2:40000" || f.Remote != "91.108.56.117:443" {
+		t.Fatalf("flow = %+v", f)
+	}
+	if f.App != "Telegram" || f.Host != "telegram.org" || f.Route != RouteProxy || f.Up != 10 || f.Down != 20 {
+		t.Fatalf("flow = %+v", f)
+	}
+	// A flow that carried nothing for flowLive is no longer a live connection.
+	now = now.Add(flowLive + time.Second)
+	if got := m.Flows(); len(got) != 0 {
+		t.Fatalf("stale flow listed: %+v", got)
+	}
+}
+
 func TestMeterResolveUnknownStopsAsking(t *testing.T) {
 	m := New()
 	m.SetNow(func() time.Time { return at(21) })

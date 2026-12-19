@@ -12,6 +12,7 @@ import 'glass.dart';
 import 'pages/nodes_page.dart';
 import 'pages/run_page.dart';
 import 'pages/settings_page.dart';
+import 'pages/split_page.dart';
 import 'pages/traffic_page.dart';
 import 'theme.dart';
 
@@ -127,6 +128,7 @@ class _MainShellState extends State<MainShell> {
           children: const [
             RunPage(),
             TrafficPage(),
+            SplitPage(),
             NodesPage(),
             SettingsPage(),
           ],
@@ -167,6 +169,11 @@ class _MainShellState extends State<MainShell> {
                   icon: Icon(Icons.insights_outlined),
                   selectedIcon: Icon(Icons.insights),
                   label: '流量',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.alt_route_outlined),
+                  selectedIcon: Icon(Icons.alt_route),
+                  label: '分流',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.hub_outlined),

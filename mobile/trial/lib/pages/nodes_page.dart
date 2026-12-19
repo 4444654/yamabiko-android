@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'import_page.dart';
 import 'node_edit_page.dart';
+import 'subscription_page.dart';
 
 class NodesPage extends StatelessWidget {
   const NodesPage({super.key});
@@ -35,6 +36,12 @@ class NodesPage extends StatelessWidget {
                           builder: (_) => const ImportNodePage(),
                         ),
                       );
+                    } else if (v == 'sub') {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const SubscriptionPage(),
+                        ),
+                      );
                     } else {
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
@@ -48,6 +55,7 @@ class NodesPage extends StatelessWidget {
                       value: 'import',
                       child: Text('导入 tsubasa:// 链接'),
                     ),
+                    PopupMenuItem(value: 'sub', child: Text('订阅链接…')),
                     PopupMenuItem(value: 'manual', child: Text('手动添加节点')),
                   ],
                 ),

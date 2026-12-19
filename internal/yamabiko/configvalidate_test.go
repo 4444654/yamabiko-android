@@ -313,3 +313,61 @@ lookup = true
 		t.Fatalf("android tunnel config: %v", err)
 	}
 }
+
+// TestAndroidLanesConfigValidates checks the nodes-mode configuration the
+// Android app writes when lanes are set: nodes as tsubasa:// links (with its
+// obfs=quic spelling), active naming the node in use, a name rule that ends
+// in a lane, and [lanes].
+func TestAndroidLanesConfigValidates(t *testing.T) {
+	t.Setenv("TSUBASA_PASSWORD", "")
+	cfg := `
+password = "pw"
+verbose = true
+nodes = ["tsubasa://pw@203.0.113.45:15300?obfs=quic#NL", "tsubasa://q@203.0.113.7:15300?transport=tcp&obfs=tls&sni=a.example#JP"]
+active = "NL"
+transport = "udp"
+tun-addr = "10.9.0.2/24"
+paths = 4
+keepalive = "15s"
+reorder = true
+[fec]
+enabled = true
+gen = 16
+min = 1
+target = 0.001
+harq = true
+[obfs]
+enabled = true
+prefix = "none"
+[streams]
+tcp = true
+udp = false
+[route]
+china-direct = true
+split = "client"
+ipv6 = "block"
+rules = ["suffix,example.org,work"]
+[traffic]
+lookup = true
+[lanes]
+work = "JP"
+`
+	d := mustDoc(t, cfg)
+	if err := validateYamabikoDoc(d); err != nil {
+		t.Fatalf("android lanes config: %v", err)
+	}
+	pre, err := prepare(d, false)
+	if err != nil {
+		t.Fatalf("prepare: %v", err)
+	}
+	if !pre.haveNode || pre.activeNode.Name != "NL" {
+		t.Fatalf("active node = %+v (have=%v), want NL", pre.activeNode, pre.haveNode)
+	}
+	if !pre.activeNodeBuild.Cfg.Obfs || pre.activeNodeBuild.Cfg.ObfsPrefix != "none" {
+		t.Fatalf("active node obfs = %v/%q, want on with prefix none", pre.activeNodeBuild.Cfg.Obfs, pre.activeNodeBuild.Cfg.ObfsPrefix)
+	}
+	lanes, err := lanesFromDoc(d)
+	if err != nil || lanes["work"] != "JP" {
+		t.Fatalf("lanes = %v (%v)", lanes, err)
+	}
+}

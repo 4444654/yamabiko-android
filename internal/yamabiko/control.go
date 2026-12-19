@@ -228,11 +228,20 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 	}
 	mux := http.NewServeMux()
 	if meter != nil {
+		// /traffic: the day's ledger, with its entries the flow table keeps.
 		mux.HandleFunc("/traffic", func(w http.ResponseWriter, r *http.Request) {
 			if !requireGET(w, r) {
 				return
 			}
 			writeJSON(w, meter.Snapshot())
+		})
+		// /flows: the live connections the ledger counts, for the
+		// connections page: who owns each, where to, which way, how much.
+		mux.HandleFunc("/flows", func(w http.ResponseWriter, r *http.Request) {
+			if !requireGET(w, r) {
+				return
+			}
+			writeJSON(w, meter.Flows())
 		})
 		// /traffic/owners: GET lists the flows the ledger has no application
 		// for yet; POST takes the system's answer for them (a JSON array of

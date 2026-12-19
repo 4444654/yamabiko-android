@@ -40,12 +40,25 @@ func TestParseURIPreservesColonPasswordAndUniqueFallbackName(t *testing.T) {
 	}
 }
 
+func TestParseURIQuicObfs(t *testing.T) {
+	n, err := ParseURI("tsubasa://pw@1.2.3.4:15300?obfs=quic#Q")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !n.Obfs || n.ObfsPrefix != "none" {
+		t.Fatalf("obfs=quic: Obfs=%v prefix=%q, want on with prefix none", n.Obfs, n.ObfsPrefix)
+	}
+}
+
 func TestURIRoundTrip(t *testing.T) {
 	for _, want := range []Node{
 		{Name: "Osaka", Server: "ex.example:15300", Password: "s3cr3t", Transport: "udp"},
 		{Name: "TLS-443", Server: "1.1.1.1:443", Password: "p@ss w/sym", Transport: "tcp", Obfs: true, ObfsPrefix: "tls", SNI: "a.b.com"},
 		{Name: "FakeTCP", Server: "2.2.2.2:15300", Password: "pw", Transport: "faketcp"},
 		{Name: "FakeTCPAuto", Server: "3.3.3.3:15300", Password: "pw", Transport: "faketcp-auto"},
+		// Obfuscation on with the prefix none (the client calls it QUIC):
+		// the link spells it obfs=quic.
+		{Name: "QUIC", Server: "4.4.4.4:15300", Password: "pw", Transport: "udp", Obfs: true, ObfsPrefix: "none"},
 	} {
 		got, err := ParseURI(want.URI())
 		if err != nil {

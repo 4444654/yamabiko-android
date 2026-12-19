@@ -8,6 +8,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -51,6 +52,20 @@ class AppState extends ChangeNotifier {
   String themeMode = 'auto'; // auto | light | dark
   String palette = 'yamabiko';
   bool ipLookup = true; // name the network behind addresses without a DNS name
+
+  // ---- 分流: name rules, lanes and the subscription ----
+  List<NameRule> nameRules = [];
+  Map<String, String> lanes = {}; // lane name → node name
+  String subUrl = '';
+  List<String> subNodes = []; // the node names the subscription last gave
+  String subUpdated = '';
+
+  // ---- 分流: what the running tunnel reports ----
+  NamesReport? namesReport; // GET /names: counters and recent decisions
+  List<LaneView> lanesLive = const []; // the lanes of the last /status
+  List<FlowRow> flows = const []; // GET /flows: the live connections
+  bool watchFlows = false; // the 连接 view is on screen: poll the flows
+  int _namesTick = 0;
 
   // ---- rule book ----
   String chnrouteDate = '';
@@ -142,6 +157,31 @@ class AppState extends ChangeNotifier {
     themeMode = sp.getString('theme') ?? 'auto';
     palette = sp.getString('palette') ?? 'yamabiko';
     ipLookup = sp.getBool('ipLookup') ?? true;
+    try {
+      final rawRules = sp.getString('nameRules');
+      if (rawRules != null && rawRules.isNotEmpty) {
+        nameRules = (jsonDecode(rawRules) as List)
+            .map(NameRule.fromJson)
+            .whereType<NameRule>()
+            .toList();
+      }
+    } catch (_) {
+      nameRules = [];
+    }
+    try {
+      final rawLanes = sp.getString('lanes');
+      if (rawLanes != null && rawLanes.isNotEmpty) {
+        final m = jsonDecode(rawLanes);
+        if (m is Map) {
+          lanes = m.map((k, v) => MapEntry('$k', '$v'));
+        }
+      }
+    } catch (_) {
+      lanes = {};
+    }
+    subUrl = sp.getString('subUrl') ?? '';
+    subNodes = sp.getStringList('subNodes') ?? [];
+    subUpdated = sp.getString('subUpdated') ?? '';
     await _loadRuleBook();
     _autoRefreshRuleBook();
     notifyListeners();
@@ -166,6 +206,14 @@ class AppState extends ChangeNotifier {
     await sp.setString('theme', themeMode);
     await sp.setString('palette', palette);
     await sp.setBool('ipLookup', ipLookup);
+    await sp.setString(
+      'nameRules',
+      jsonEncode(nameRules.map((r) => r.toJson()).toList()),
+    );
+    await sp.setString('lanes', jsonEncode(lanes));
+    await sp.setString('subUrl', subUrl);
+    await sp.setStringList('subNodes', subNodes);
+    await sp.setString('subUpdated', subUpdated);
   }
 
   Future<void> start() async {
@@ -183,7 +231,14 @@ class AppState extends ChangeNotifier {
     try {
       var up = false;
       for (var i = 0; i < tries; i++) {
-        final toml = buildConfig(node, split: split, ipLookup: ipLookup);
+        final toml = buildConfig(
+          node,
+          split: split,
+          ipLookup: ipLookup,
+          nameRules: nameRules,
+          lanes: lanes,
+          nodes: nodes,
+        );
         // A failed attempt may have left the system VPN up: the service
         // raises the tunnel itself, so the old adapter must be down first.
         try {
@@ -253,6 +308,9 @@ class AppState extends ChangeNotifier {
     listening = '';
     stats = null;
     paths = const [];
+    lanesLive = const [];
+    namesReport = null;
+    flows = const [];
     downKbps = 0;
     upKbps = 0;
     speedHistory.clear();
@@ -422,6 +480,163 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ------------------------------------------------------------- 分流: names
+
+  /// Replaces the name rules; a running tunnel picks them up on a restart.
+  Future<void> setNameRules(List<NameRule> rules) async {
+    nameRules = rules;
+    await _persist();
+    notifyListeners();
+    if (conn == ConnState.connected) restart();
+  }
+
+  /// GET /names/try?name=N — which way a name would go and why.
+  Future<(String, String)> tryName(String name) async {
+    final raw = await YamabikoCore.tunnelControl(
+      'GET',
+      '/names/try?name=${Uri.encodeQueryComponent(name)}',
+      '',
+    );
+    final w = jsonDecode(raw);
+    if (w is Map && w['status'] == 200) {
+      final m = jsonDecode('${w['body'] ?? ''}');
+      if (m is Map) return ('${m['verdict'] ?? ''}', '${m['by'] ?? ''}');
+    }
+    throw StateError('查询失败');
+  }
+
+  // ------------------------------------------------------------ 分流: lanes
+
+  /// Adds or replaces a lane; a running tunnel picks it up on a restart.
+  Future<void> setLane(String lane, String node) async {
+    lanes = {...lanes, lane: node};
+    await _persist();
+    notifyListeners();
+    if (conn == ConnState.connected) restart();
+  }
+
+  Future<void> removeLane(String lane) async {
+    if (!lanes.containsKey(lane)) return;
+    lanes = {...lanes}..remove(lane);
+    await _persist();
+    notifyListeners();
+    if (conn == ConnState.connected) restart();
+  }
+
+  /// POST /switch?exit=NODE&lane=LANE — moves one lane to another node while
+  /// the tunnel runs (the new node is reached beside the one in use). Returns
+  /// "" on success, else the reason. The lane's choice is kept either way.
+  Future<String> moveLane(String lane, String node) async {
+    final raw = await YamabikoCore.tunnelControl(
+      'POST',
+      '/switch?exit=${Uri.encodeQueryComponent(node)}&lane=${Uri.encodeQueryComponent(lane)}',
+      '',
+    );
+    final w = jsonDecode(raw);
+    final status = w is Map ? (w['status'] as num?)?.toInt() ?? 0 : 0;
+    final body = w is Map ? '${w['body'] ?? ''}' : '';
+    if (status != 200) {
+      final msg = body.trim();
+      return msg.isEmpty ? '切换失败（$status）' : msg;
+    }
+    final live = LaneView.listFromStatus(body);
+    if (live.isNotEmpty) lanesLive = live;
+    lanes = {...lanes, lane: node};
+    await _persist();
+    notifyListeners();
+    return '';
+  }
+
+  // ------------------------------------------------------ 分流: subscription
+
+  /// Fetches [url] (the saved one when empty), parses its tsubasa:// links
+  /// and replaces the nodes the last subscription gave. Returns "" on
+  /// success, else the reason.
+  Future<String> updateSubscription([String? url]) async {
+    final u = (url ?? subUrl).trim();
+    if (u.isEmpty) return '订阅链接为空';
+    final Uri uri;
+    try {
+      uri = Uri.parse(u);
+    } catch (_) {
+      return '订阅链接无效';
+    }
+    if (uri.scheme != 'http' && uri.scheme != 'https') {
+      return '订阅链接需要 http(s)://';
+    }
+    String text;
+    try {
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 15);
+      try {
+        final req = await client
+            .getUrl(uri)
+            .timeout(const Duration(seconds: 20));
+        req.headers.set('User-Agent', 'yamabiko');
+        final resp = await req.close().timeout(const Duration(seconds: 20));
+        if (resp.statusCode != 200) {
+          return '订阅服务器返回 ${resp.statusCode}';
+        }
+        text = await resp
+            .transform(utf8.decoder)
+            .join()
+            .timeout(const Duration(seconds: 20));
+      } finally {
+        client.close(force: true);
+      }
+    } catch (e) {
+      return '订阅更新失败：${_cleanError('$e')}';
+    }
+
+    final parsed = parseSubscriptionText(text);
+    if (parsed.isEmpty) return '订阅里没有 tsubasa:// 节点';
+
+    final fresh = <NodeConfig>[];
+    final seen = <String>{};
+    for (final n in parsed) {
+      if (seen.add(n.name)) fresh.add(n);
+    }
+    final oldNames = subNodes.toSet();
+    nodes = [
+      for (final n in nodes)
+        if (!oldNames.contains(n.name)) n,
+      ...fresh,
+    ];
+    if (nodes.length > 0 && activeIndex >= nodes.length) activeIndex = 0;
+    subNodes = fresh.map((n) => n.name).toList();
+    subUrl = u;
+    final now = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    subUpdated =
+        '${now.year}-${two(now.month)}-${two(now.day)} ${two(now.hour)}:${two(now.minute)}';
+    await _persist();
+    notifyListeners();
+    if (conn == ConnState.connected) restart();
+    return '';
+  }
+
+  /// The nodes a subscription body holds: plain or base64-wrapped tsubasa://
+  /// links, one per line; other lines are skipped.
+  static List<NodeConfig> parseSubscriptionText(String text) {
+    var body = text.trim();
+    if (!body.contains('tsubasa://')) {
+      try {
+        final dec = utf8.decode(
+          base64Decode(body.replaceAll(RegExp(r'\s+'), '')),
+        );
+        if (dec.contains('tsubasa://')) body = dec;
+      } catch (_) {}
+    }
+    final out = <NodeConfig>[];
+    for (final line in body.split(RegExp(r'\r?\n'))) {
+      final t = line.trim();
+      if (!t.startsWith('tsubasa://')) continue;
+      final n = NodeConfig.fromLink(t);
+      if (n != null) out.add(n);
+    }
+    return out;
+  }
+
   // --------------------------------------------------------------- rule book
 
   Future<void> _loadRuleBook() async {
@@ -475,6 +690,9 @@ class AppState extends ChangeNotifier {
   /// SwitchTo is make-before-break: the TUN and routes never drop).
   void _startHop(NodeConfig node) {
     _stopHop();
+    // With lanes the config lists the nodes themselves (the exits' spread is
+    // not there to switch between), so there is nothing to hop over.
+    if (lanes.isNotEmpty) return;
     _hopNames = hopExitNames(node);
     _hopIndex = 0;
     if (_hopNames.length < 2) return;
@@ -593,6 +811,7 @@ class AppState extends ChangeNotifier {
         if (w is Map && w['status'] == 200) {
           final body = (w['body'] as String?) ?? '';
           paths = PathStat.listFromStatus(body);
+          lanesLive = LaneView.listFromStatus(body);
           try {
             final m = jsonDecode(body);
             if (m is Map) {
@@ -611,6 +830,14 @@ class AppState extends ChangeNotifier {
     if (traffic == null || _trafficTick % 4 == 0) {
       await _pollTraffic();
     }
+
+    // The names desk (counters, recent decisions) every other poll, and the
+    // live connections while the 连接 view is on screen.
+    _namesTick++;
+    if (namesReport == null || _namesTick % 2 == 0) {
+      await _pollNames();
+    }
+    if (watchFlows) await _pollFlows();
 
     if (s == null) {
       notifyListeners();
@@ -658,6 +885,29 @@ class AppState extends ChangeNotifier {
       (e) => now.difference(e.at) > const Duration(seconds: 61),
     );
     notifyListeners();
+  }
+
+  Future<void> _pollNames() async {
+    try {
+      final raw = await YamabikoCore.tunnelControl('GET', '/names', '');
+      if (raw.isEmpty) return;
+      final w = jsonDecode(raw);
+      if (w is Map && w['status'] == 200) {
+        final rep = NamesReport.tryDecode('${w['body'] ?? ''}');
+        if (rep != null) namesReport = rep;
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _pollFlows() async {
+    try {
+      final raw = await YamabikoCore.tunnelControl('GET', '/flows', '');
+      if (raw.isEmpty) return;
+      final w = jsonDecode(raw);
+      if (w is Map && w['status'] == 200) {
+        flows = FlowRow.listFrom('${w['body'] ?? ''}');
+      }
+    } catch (_) {}
   }
 
   Future<void> _pollTraffic() async {
