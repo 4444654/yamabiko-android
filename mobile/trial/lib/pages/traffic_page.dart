@@ -13,7 +13,10 @@ import '../theme.dart';
 import '../widgets.dart';
 
 class TrafficPage extends StatefulWidget {
-  const TrafficPage({super.key});
+  /// When true the page is shown inside another page's body (the 运行 page's
+  /// 流量 segment): no SafeArea, no page header.
+  final bool embedded;
+  const TrafficPage({super.key, this.embedded = false});
 
   @override
   State<TrafficPage> createState() => _TrafficPageState();
@@ -50,32 +53,31 @@ class _TrafficPageState extends State<TrafficPage> {
       listenable: AppState.instance,
       builder: (context, _) {
         final t = AppState.instance.traffic;
-        return SafeArea(
-          bottom: false,
-          child: ListView(
-            padding: const EdgeInsets.only(bottom: 28),
-            children: [
-              const PageHeader(title: '流量'),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                child: SegmentedControl<int>(
-                  values: const [0, 1, 2],
-                  labels: const ['流量概览', '直连候选', '节省量追踪'],
-                  value: _tab,
-                  onChanged: (v) => setState(() => _tab = v),
-                ),
+        final body = ListView(
+          padding: const EdgeInsets.only(bottom: 28),
+          children: [
+            if (!widget.embedded) const PageHeader(title: '流量'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: SegmentedControl<int>(
+                values: const [0, 1, 2],
+                labels: const ['流量概览', '直连候选', '节省量追踪'],
+                value: _tab,
+                onChanged: (v) => setState(() => _tab = v),
               ),
-              if (t == null)
-                _emptyCard('还没有流量数据', '连接一次后，这里会按小时、按域名记账。')
-              else if (_tab == 0)
-                ..._overview(t)
-              else if (_tab == 1)
-                ..._candidates(t)
-              else
-                ..._savings(t),
-            ],
-          ),
+            ),
+            if (t == null)
+              _emptyCard('还没有流量数据', '连接一次后，这里会按小时、按域名记账。')
+            else if (_tab == 0)
+              ..._overview(t)
+            else if (_tab == 1)
+              ..._candidates(t)
+            else
+              ..._savings(t),
+          ],
         );
+        if (widget.embedded) return body;
+        return SafeArea(bottom: false, child: body);
       },
     );
   }

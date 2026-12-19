@@ -13,7 +13,6 @@ import 'pages/nodes_page.dart';
 import 'pages/run_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/split_page.dart';
-import 'pages/traffic_page.dart';
 import 'theme.dart';
 
 Future<void> main() async {
@@ -125,13 +124,7 @@ class _MainShellState extends State<MainShell> {
       body: GlassBackdrop(
         child: IndexedStack(
           index: _index,
-          children: const [
-            RunPage(),
-            TrafficPage(),
-            SplitPage(),
-            NodesPage(),
-            SettingsPage(),
-          ],
+          children: const [RunPage(), SplitPage(), NodesPage(), SettingsPage()],
         ),
       ),
       bottomNavigationBar: ClipRect(
@@ -164,11 +157,6 @@ class _MainShellState extends State<MainShell> {
                   icon: Icon(Icons.speed_outlined),
                   selectedIcon: Icon(Icons.speed),
                   label: '运行',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.insights_outlined),
-                  selectedIcon: Icon(Icons.insights),
-                  label: '流量',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.alt_route_outlined),
