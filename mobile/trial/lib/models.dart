@@ -35,6 +35,7 @@ class NodeConfig {
   final int hopInterval; // 端口跳跃 interval in seconds
   final bool fec; // FEC on
   final String sni; // TLS 域名 (SNI), "" = none
+  final String look; // 握手伪装（Chrome）: '' 关 | 'quic'（UDP 上）| 'tls'（TCP 上）
 
   const NodeConfig({
     required this.name,
@@ -50,12 +51,16 @@ class NodeConfig {
     this.hopInterval = 30,
     this.fec = true,
     this.sni = '',
+    this.look = '',
   });
 
   /// The small tags under the name on the run page.
   List<String> get featureTags {
     final t = <String>[];
-    if (obfs) t.add(obfsPrefix == 'tls' ? 'TLS 伪装' : 'QUIC 伪装');
+    if (look.isNotEmpty) t.add('Chrome 握手');
+    if (look.isEmpty && obfs) {
+      t.add(obfsPrefix == 'tls' ? 'TLS 伪装' : 'QUIC 伪装');
+    }
     if (paths > 1) t.add('$paths 路并发');
     if (hop.isNotEmpty) t.add('端口跳跃');
     return t;
@@ -95,7 +100,10 @@ class NodeConfig {
     } catch (_) {}
 
     final q = u.queryParameters;
-    final obfsRaw = (q['obfs'] ?? 'quic').toLowerCase();
+    final lookRaw = (q['look'] ?? '').toLowerCase();
+    final look = (lookRaw == 'quic' || lookRaw == 'tls') ? lookRaw : '';
+    final obfsRaw = (q['obfs'] ?? (look.isEmpty ? 'quic' : 'none'))
+        .toLowerCase();
     String name;
     try {
       name = Uri.decodeComponent(u.fragment).trim();
@@ -109,6 +117,7 @@ class NodeConfig {
       server: '$host:${u.port}',
       password: pw,
       obfs:
+          look.isEmpty &&
           !(obfsRaw == 'none' ||
               obfsRaw == 'off' ||
               obfsRaw == 'false' ||
@@ -119,6 +128,7 @@ class NodeConfig {
       hop: (q['hop'] ?? '').trim(),
       fec: (q['fec'] ?? 'true').toLowerCase() != 'false',
       sni: (q['sni'] ?? '').trim(),
+      look: look,
       tunAddr: (q['tun'] ?? q['tunAddr'] ?? '').trim(),
     );
   }
@@ -131,7 +141,11 @@ class NodeConfig {
         : server;
     final port = i > 0 ? int.tryParse(server.substring(i + 1)) : null;
     final q = <String, String>{};
-    q['obfs'] = obfs ? (obfsPrefix == 'tls' ? 'tls' : 'quic') : 'none';
+    if (look.isNotEmpty) {
+      q['look'] = look;
+    } else {
+      q['obfs'] = obfs ? (obfsPrefix == 'tls' ? 'tls' : 'quic') : 'none';
+    }
     if (transport != 'auto') q['transport'] = transport;
     if (paths != 4) q['paths'] = '$paths';
     if (hop.isNotEmpty) q['hop'] = hop;
@@ -162,6 +176,7 @@ class NodeConfig {
     'hopInterval': hopInterval,
     'fec': fec,
     'sni': sni,
+    'look': look,
   };
 
   factory NodeConfig.fromJson(Map<String, dynamic> j) => NodeConfig(
@@ -178,6 +193,7 @@ class NodeConfig {
     hopInterval: (j['hopInterval'] as num?)?.toInt() ?? 30,
     fec: j['fec'] as bool? ?? true,
     sni: j['sni'] as String? ?? '',
+    look: j['look'] as String? ?? '',
   );
 
   NodeConfig copyWith({
@@ -194,6 +210,7 @@ class NodeConfig {
     int? hopInterval,
     bool? fec,
     String? sni,
+    String? look,
   }) => NodeConfig(
     name: name ?? this.name,
     server: server ?? this.server,
@@ -208,6 +225,7 @@ class NodeConfig {
     hopInterval: hopInterval ?? this.hopInterval,
     fec: fec ?? this.fec,
     sni: sni ?? this.sni,
+    look: look ?? this.look,
   );
 }
 

@@ -74,6 +74,23 @@ void main() {
       expect(quiet.featureTags, isEmpty);
     });
 
+    test('look=quic is the Chrome handshake and takes the obfuscation', () {
+      final n = NodeConfig.fromLink(
+        'tsubasa://pw@198.51.100.10:15300?look=quic&sni=www.example.org#Look',
+      );
+      expect(n, isNotNull);
+      expect(n!.look, 'quic');
+      expect(n.obfs, isFalse);
+      expect(n.sni, 'www.example.org');
+      expect(n.toLink(), contains('look=quic'));
+      expect(n.toLink(), contains('sni=www.example.org'));
+      expect(n.featureTags, contains('Chrome 握手'));
+      final cfg = buildConfig(n, split: SplitMode.rule);
+      expect(cfg, contains('look = "quic"'));
+      expect(cfg, contains('look-name = "www.example.org"'));
+      expect(RegExp(r'\[obfs\]\nenabled = false').hasMatch(cfg), isTrue);
+    });
+
     test('json round-trips', () {
       const n = NodeConfig(
         name: 'n',

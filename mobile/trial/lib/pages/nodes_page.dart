@@ -194,7 +194,9 @@ class _NodeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final n = s.nodes[index];
     final active = index == s.activeIndex;
-    final tag = n.obfsPrefix == 'tls' ? 'TLS' : 'QUIC';
+    final tag = n.look.isNotEmpty
+        ? 'Chrome'
+        : (n.obfsPrefix == 'tls' ? 'TLS' : 'QUIC');
     return Dismissible(
       key: ValueKey('node-$index-${n.server}-${n.name}'),
       direction: DismissDirection.endToStart,

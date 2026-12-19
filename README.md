@@ -6,7 +6,7 @@
 
 ## 能做什么
 
-- **隧道**：走 [tsubasa](https://github.com/AFK-in-RL/tsubasa) 协议，专治丢包链路——FEC 前向纠错、4 路并发、QUIC / TLS 伪装、端口跳跃（默认每 30 秒换一次端口）、MTU 可调。
+- **隧道**：走 [tsubasa](https://github.com/AFK-in-RL/tsubasa) 协议，专治丢包链路——FEC 前向纠错、4 路并发、QUIC / TLS 伪装、握手伪装（套 Chrome 的 QUIC / TLS 握手，rc.3 的 look）、端口跳跃（默认每 30 秒换一次端口）、MTU 可调。
 - **传输自动**：先起 UDP；8 秒没回应或发出去收不到回包，就切到 TCP/TLS 流；30 秒探针通过后再切回 UDP。
 - **分流**：`规则模式` / `全局模式` 一键切换。域名规则（后缀 / 域名 / 关键词 → 直连 / 隧道 / 拦截 / 通道）+ 链路试查 + 实时连接；内置 chnRoute 规则库（4,139 条 IPv4 CIDR，7 天自动更新）。
 - **分应用代理**：不启用 / 仅选中 / 排除选中，从系统应用列表里勾；下次连接生效。
@@ -26,7 +26,7 @@
 ## 下载安装
 
 - GitHub Releases：<https://github.com/jidori0527/yamabiko-android/releases>
-- 直链（把 `<版本>` 换成例如 `2.8.0`）：
+- 直链（把 `<版本>` 换成例如 `2.9.0`）：
   - `https://dl.1122275.xyz/yamabiko-android-arm64-v8a-<版本>.apk` —— 绝大多数手机
   - `https://dl.1122275.xyz/yamabiko-android-armeabi-v7a-<版本>.apk` —— 老 32 位机
   - `https://dl.1122275.xyz/yamabiko-android-x86_64-<版本>.apk` —— 模拟器

@@ -27,6 +27,7 @@ class _NodeEditPageState extends State<NodeEditPage> {
   late final TextEditingController _tun;
 
   String _obfs = 'quic'; // quic | tls | none
+  String _look = ''; // '' | chrome — 握手伪装 (Chrome QUIC/TLS handshake)
   String _transport = 'auto'; // auto | udp | tcp
   int _paths = 4;
   bool _advOpen = false;
@@ -46,6 +47,7 @@ class _NodeEditPageState extends State<NodeEditPage> {
     _tun = TextEditingController(text: ex?.tunAddr ?? '');
     if (ex != null) {
       _obfs = !ex.obfs ? 'none' : (ex.obfsPrefix == 'tls' ? 'tls' : 'quic');
+      _look = ex.look.isNotEmpty ? 'chrome' : '';
       _transport = ex.transport;
       _paths = ex.paths.clamp(1, 8);
     }
@@ -84,6 +86,11 @@ class _NodeEditPageState extends State<NodeEditPage> {
       _toast('端口跳跃范围格式应为 起始端口-结束端口（如 15000-15999）');
       return;
     }
+    final sni = _sni.text.trim();
+    if (_look.isNotEmpty && sni.isEmpty) {
+      _toast('Chrome 握手需要填写域名（SNI）');
+      return;
+    }
     var name = _name.text.trim();
     if (name.isEmpty) name = server.substring(0, i);
     final n = NodeConfig(
@@ -92,13 +99,14 @@ class _NodeEditPageState extends State<NodeEditPage> {
       password: pw,
       tunAddr: _tun.text.trim(),
       mtu: widget.existing?.mtu ?? 0,
-      obfs: _obfs != 'none',
+      obfs: _look.isEmpty && _obfs != 'none',
       obfsPrefix: _obfs == 'tls' ? 'tls' : 'none',
       paths: _paths,
       transport: _transport,
       hop: hop,
       fec: widget.existing?.fec ?? true,
-      sni: _sni.text.trim(),
+      sni: sni,
+      look: _look.isEmpty ? '' : (_transport == 'tcp' ? 'tls' : 'quic'),
     );
     final s = AppState.instance;
     if (_editing) {
@@ -239,14 +247,26 @@ class _NodeEditPageState extends State<NodeEditPage> {
                   const Divider(height: 1),
                   _choiceRow(
                     context,
-                    '伪装协议',
-                    _obfsLabel,
-                    const ['quic', 'tls', 'none'],
-                    const ['QUIC（推荐）', 'TLS', '关闭'],
-                    (v) => setState(() => _obfs = v),
-                    _obfs,
+                    '握手伪装',
+                    _lookLabel,
+                    const ['', 'chrome'],
+                    const ['关闭', 'Chrome（QUIC 握手）'],
+                    (v) => setState(() => _look = v),
+                    _look,
                   ),
                   const Divider(height: 1),
+                  if (_look.isEmpty) ...[
+                    _choiceRow(
+                      context,
+                      '伪装协议',
+                      _obfsLabel,
+                      const ['quic', 'tls', 'none'],
+                      const ['QUIC（推荐）', 'TLS', '关闭'],
+                      (v) => setState(() => _obfs = v),
+                      _obfs,
+                    ),
+                    const Divider(height: 1),
+                  ],
                   _choiceRow(
                     context,
                     '传输策略',
@@ -339,6 +359,8 @@ class _NodeEditPageState extends State<NodeEditPage> {
       ),
     );
   }
+
+  String get _lookLabel => _look == '' ? '关闭' : 'Chrome 握手';
 
   String get _obfsLabel =>
       _obfs == 'quic' ? 'QUIC（推荐）' : (_obfs == 'tls' ? 'TLS' : '关闭');

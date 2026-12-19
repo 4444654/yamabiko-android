@@ -107,7 +107,13 @@ String buildConfig(
     ..writeln('keepalive = "15s"')
     ..writeln('reorder = true');
   if (node.mtu > 0) b.writeln('mtu = ${node.mtu}');
-  if (node.sni.isNotEmpty) {
+  if (node.look.isNotEmpty) {
+    // Chrome 握手: the session opens as a browser's QUIC (UDP) or TLS (TCP)
+    // handshake to the site named by [node.sni], in the obfuscation's place.
+    b
+      ..writeln('look = "${node.look}"')
+      ..writeln('look-name = "${_toml(node.sni)}"');
+  } else if (node.sni.isNotEmpty) {
     b
       ..writeln('tcp-sni = "${node.sni}"')
       ..writeln('tcp-insecure = true');
@@ -127,7 +133,7 @@ String buildConfig(
   // Obfuscation: QUIC (prefix none) or TLS.
   b
     ..writeln('[obfs]')
-    ..writeln('enabled = ${node.obfs}')
+    ..writeln('enabled = ${node.look.isEmpty && node.obfs}')
     ..writeln('prefix = "${node.obfsPrefix}"')
     ..writeln('');
 
