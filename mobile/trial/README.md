@@ -19,18 +19,20 @@ gomobile-bound Go core and adds two things the iOS trial does not have:
   China) flows the system's adapter cannot keep out, and the tsubasa tunnel
   for the rest; the service is kept out of its own VPN (`addDisallowedApplication`).
 - Four tabs (运行 / 分流 / 节点 / 设置) in `lib/`. The 运行 page opens on
-  `概览 | 流量`: the overview has the node card with a round connect button
-  and the state / latency pills, the split-strategy switch, the ↓ 下载 / ↑ 上传
-  speed cards (a mini area chart each) and 链路详情 — folded away — holding
-  the loss / FEC stats, the latency / channel / PMTU / counters tiles and the
+  `概览 | 流量`: the overview leads with the status card — a filled large
+  action card (已停止 · 点此启动 / 运行中 · 已转发 …, the shape of
+  ClashMetaForAndroid's design) — then the 配置 card (node name, address,
+  feature pills and the 规则模式 / 全局模式 switch), the ↓ 下载 / ↑ 上传 speed
+  cards (a mini area chart each) and 链路详情 — folded away — holding the
+  loss / FEC stats, the latency / channel / PMTU / counters tiles and the
   per-hop tracks; 流量 is the traffic ledger page. Also: node list (radio,
   share-link copy, parameter editor, swipe-to-delete) with an 导入节点 page
   and a `tsubasa://` share-link parser (`lib/models.dart`), rule/global
-  split, theme (自动 / 浅色 / 深色 + six Shinkansen accent palettes), the
-  chnRoute rule book's date and size with 立即更新 (Loyalsoldier/geoip cn.txt,
-  4,139 IPv4 CIDRs, refreshed every 7 days; `mobile/chnroute.go`) and the
-  诊断日志 page. Screens, wording and layout follow the iOS client
-  (Yamabiko 2.0.0): 运行 / 节点 / 设置, 添加节点 form, 导入节点 page.
+  split, theme (自动 / 浅色 / 深色 + seven accent palettes, Nozomi's navy blue
+  the default; flat Material surfaces by default, the frosted glass is
+  设置 → 设计参数 → 玻璃材质), the chnRoute rule book's date and size with
+  立即更新 (Loyalsoldier/geoip cn.txt, 4,139 IPv4 CIDRs, refreshed every 7
+  days; `mobile/chnroute.go`) and the 诊断日志 page.
 - The 分流 page (`lib/pages/split_page.dart`) is the Windows panel's 分流 on
   a phone, a segment each: 域名 — the names desk's rules (`route.rules`:
   suffix / domain / keyword → 直连 / 隧道 / 拦截 / a lane), 试查 a name

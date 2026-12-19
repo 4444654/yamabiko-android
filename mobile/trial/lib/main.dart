@@ -21,7 +21,7 @@ Future<void> main() async {
   // the right palette and theme (AppState.load() runs before the UI appears).
   final sp = await SharedPreferences.getInstance();
   AppState.instance.themeMode = sp.getString('theme') ?? 'auto';
-  AppState.instance.palette = sp.getString('palette') ?? 'yamabiko';
+  AppState.instance.palette = sp.getString('palette') ?? 'nozomi';
   await Design.instance.load();
   runApp(const YamabikoApp());
   AppState.instance.load();
@@ -147,7 +147,7 @@ class _MainShellState extends State<MainShell> {
               height: 62,
               elevation: 0,
               backgroundColor: dark
-                  ? const Color(0x991A1D24)
+                  ? const Color(0x99202020)
                   : const Color(0x99FFFFFF),
               indicatorColor: YamabikoColors.greenSoft,
               surfaceTintColor: Colors.transparent,

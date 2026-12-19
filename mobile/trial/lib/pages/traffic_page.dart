@@ -253,8 +253,7 @@ class _TrafficPageState extends State<TrafficPage> {
                 _HostRow(
                   host: h,
                   share: t.total == 0 ? 0 : h.total / t.total,
-                  picked: _picks.contains(h.host),
-                  onPick: () => _togglePick(h.host),
+                  showPick: false,
                 ),
           ],
         ),
@@ -502,19 +501,37 @@ class _Legend extends StatelessWidget {
   }
 }
 
+/// A destination is shown by its name: a domain as is; a bare address with a
+/// lookup label (e.g. Telegram Messenger Network · AS62014) shows the label
+/// first and the address beneath.
+bool _isAddress(String h) =>
+    h.contains(':') || RegExp(r'^[0-9.]+$').hasMatch(h);
+
+String _hostTitle(TrafficHost h) =>
+    _isAddress(h.host) && h.label.isNotEmpty ? h.label : h.host;
+
+String _hostSub(TrafficHost h) =>
+    _isAddress(h.host) && h.label.isNotEmpty ? h.host : h.label;
+
 /// One destination line: name, share bar, bytes, route tag, pick button.
 class _HostRow extends StatelessWidget {
   final TrafficHost host;
   final double share;
   final bool picked;
-  final VoidCallback onPick;
+  final VoidCallback? onPick;
   final String pickLabel;
+
+  /// Whether to show the 加入推荐 button. The 直连候选 page passes true and
+  /// wires onPick; the overview list drops it (the candidate page is where
+  /// picks are made) so the host name has the full width to wrap.
+  final bool showPick;
   const _HostRow({
     required this.host,
     required this.share,
-    required this.picked,
-    required this.onPick,
+    this.picked = false,
+    this.onPick,
     this.pickLabel = '',
+    this.showPick = true,
   });
 
   @override
@@ -531,11 +548,12 @@ class _HostRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Flexible(
+                    Expanded(
                       child: Text(
-                        host.host,
-                        maxLines: 1,
+                        _hostTitle(host),
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 13,
@@ -547,11 +565,11 @@ class _HostRow extends StatelessWidget {
                     FeatureTag(direct ? '直连' : '代理', green: !direct),
                   ],
                 ),
-                if (host.label.isNotEmpty) ...[
+                if (_hostSub(host).isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(
-                    host.label,
-                    maxLines: 1,
+                    _hostSub(host),
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 10,
@@ -606,30 +624,32 @@ class _HostRow extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 6),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onPick,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              decoration: BoxDecoration(
-                color: picked
-                    ? YamabikoColors.greenSoft
-                    : (dark ? YamabikoColors.tileDark : YamabikoColors.tile),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                pickLabel.isNotEmpty ? pickLabel : (picked ? '已推荐' : '加入推荐'),
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
+          if (showPick) ...[
+            const SizedBox(width: 6),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onPick,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                decoration: BoxDecoration(
                   color: picked
-                      ? YamabikoColors.green
-                      : YamabikoColors.greyText,
+                      ? YamabikoColors.greenSoft
+                      : (dark ? YamabikoColors.tileDark : YamabikoColors.tile),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  pickLabel.isNotEmpty ? pickLabel : (picked ? '已推荐' : '加入推荐'),
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: picked
+                        ? YamabikoColors.green
+                        : YamabikoColors.greyText,
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );

@@ -3,7 +3,6 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
-import '../models.dart';
 import '../theme.dart';
 import '../update_ui.dart';
 import '../widgets.dart';
@@ -54,13 +53,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 child: ListView(
                   padding: const EdgeInsets.only(bottom: 28),
                   children: [
-                    const _SectionLabel('分流策略'),
+                    const _SectionLabel('规则库'),
                     AppCard(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const SplitControl(),
-                          const SizedBox(height: 16),
                           Row(
                             children: [
                               Expanded(
@@ -106,16 +103,6 @@ class _SettingsPageState extends State<SettingsPage> {
                                       ),
                               ),
                             ],
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            s.split == SplitMode.global
-                                ? '所有公网流量均经隧道传输'
-                                : '智能分流本地直连与远端隧道流量',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: YamabikoColors.greyText,
-                            ),
                           ),
                         ],
                       ),

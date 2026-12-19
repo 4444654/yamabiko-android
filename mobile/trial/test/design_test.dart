@@ -42,7 +42,7 @@ void main() {
     expect(wild.typeSize, 1.15);
     expect(wild.blur, 0);
     expect(wild.shadow, 1.5);
-    expect(wild.glass, true);
+    expect(wild.glass, false);
   });
 
   test('design set() notifies and persists', () async {
@@ -83,6 +83,7 @@ void main() {
   testWidgets('glass off swaps the frosted surface for a flat card', (
     tester,
   ) async {
+    await Design.instance.set(const DesignTokens(glass: true));
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(body: GlassSurface(child: Text('x'))),

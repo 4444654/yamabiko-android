@@ -90,13 +90,13 @@ void main() {
       expect(await YamabikoCore.version(), isNotEmpty);
       await pumpUntil(
         tester,
-        () => find.text('连接').evaluate().isNotEmpty,
+        () => find.text('点此启动').evaluate().isNotEmpty,
         why: 'the run page did not offer to connect',
         limit: const Duration(seconds: 30),
       );
       expect(AppState.instance.conn, ConnState.stopped);
 
-      await tester.tap(find.text('连接'));
+      await tester.tap(find.text('点此启动'));
       await tester.pump();
       await pumpUntil(
         tester,
@@ -105,7 +105,7 @@ void main() {
         limit: const Duration(seconds: 90),
       );
       expect(await YamabikoCore.tunnelRunning(), isTrue);
-      expect(find.text('断开连接'), findsOneWidget);
+      expect(find.text('点此断开'), findsOneWidget);
       // The run page's byte counter before the page is fetched from outside.
       final before = AppState.instance.stats?.bytesDown ?? 0;
       // Tell the caller it may now fetch the page from another process.
@@ -148,7 +148,7 @@ void main() {
         limit: const Duration(seconds: 90),
       );
 
-      await tester.tap(find.text('断开连接'));
+      await tester.tap(find.text('点此断开'));
       await tester.pump();
       await pumpUntil(
         tester,

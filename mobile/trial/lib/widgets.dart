@@ -53,13 +53,13 @@ class PageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 18, 16, 8),
+      padding: const EdgeInsets.fromLTRB(24, 14, 16, 6),
       child: Row(
         children: [
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800),
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
             ),
           ),
           if (trailing != null) trailing!,
@@ -69,8 +69,9 @@ class PageHeader extends StatelessWidget {
   }
 }
 
-/// A rounded card: frosted glass, the iOS 26 look — 22pt radius, 18pt padding
-/// and 16pt side margins, as the iOS client's cards.
+/// A rounded card: 12pt radius, 18pt padding and 16pt side margins — the
+/// Material card the Android look is built on (the glass material in
+/// lib/glass.dart is one setting away in 设置 → 设计参数).
 class AppCard extends StatelessWidget {
   final Widget child;
   final EdgeInsets padding;
@@ -89,7 +90,7 @@ class AppCard extends StatelessWidget {
       builder: (context, _) => GlassSurface(
         padding: scaleInsets(padding, Design.instance.tokens.density),
         margin: margin,
-        radius: 22,
+        radius: 12,
         child: child,
       ),
     );
@@ -115,7 +116,7 @@ class SectionHeader extends StatelessWidget {
         Expanded(
           child: Text(
             title,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
           ),
         ),
         if (trailing.isNotEmpty)

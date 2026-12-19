@@ -50,7 +50,7 @@ class AppState extends ChangeNotifier {
   int activeIndex = 0;
   SplitMode split = SplitMode.rule;
   String themeMode = 'auto'; // auto | light | dark
-  String palette = 'yamabiko';
+  String palette = 'nozomi';
   bool ipLookup = true; // name the network behind addresses without a DNS name
 
   // ---- 分流: name rules, lanes and the subscription ----
@@ -155,7 +155,15 @@ class AppState extends ChangeNotifier {
         ? SplitMode.global
         : SplitMode.rule;
     themeMode = sp.getString('theme') ?? 'auto';
-    palette = sp.getString('palette') ?? 'yamabiko';
+    palette = sp.getString('palette') ?? 'nozomi';
+    // 2.3.0 moved the default palette from Yamabiko green to Nozomi navy (the
+    // ClashMetaForAndroid look). _persist writes the palette on every save, so
+    // an install that never picked one has 'yamabiko' stored: treat it as
+    // unpicked once, then remember we did.
+    if (!(sp.getBool('paletteNozomi') ?? false)) {
+      if (palette == 'yamabiko') palette = 'nozomi';
+      await sp.setBool('paletteNozomi', true);
+    }
     ipLookup = sp.getBool('ipLookup') ?? true;
     try {
       final rawRules = sp.getString('nameRules');

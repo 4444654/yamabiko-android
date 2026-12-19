@@ -29,6 +29,7 @@ class DesignTokens {
   final double shadow;
 
   /// Frosted (liquid glass) surfaces, or flat cards separated by tone alone.
+  /// The default is flat: the Material look the Android client is styled on.
   final bool glass;
 
   const DesignTokens({
@@ -37,7 +38,7 @@ class DesignTokens {
     this.typeSize = 1,
     this.blur = 18,
     this.shadow = 1,
-    this.glass = true,
+    this.glass = false,
   });
 
   static const DesignTokens defaults = DesignTokens();
@@ -81,7 +82,7 @@ class DesignTokens {
       typeSize: d('typeSize', 1).clamp(0.9, 1.15),
       blur: d('blur', 18).clamp(0, 30),
       shadow: d('shadow', 1).clamp(0, 1.5),
-      glass: j['glass'] is bool ? j['glass'] as bool : true,
+      glass: j['glass'] is bool ? j['glass'] as bool : false,
     );
   }
 }

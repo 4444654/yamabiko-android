@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../design.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../update_ui.dart';
@@ -132,8 +133,10 @@ class _RunPageState extends State<RunPage> {
         if (node == null)
           const _NoNodeCard()
         else ...[
-          _HeroCard(s: s, node: node, stats: stats),
-          _SplitCard(s: s),
+          _StatusCard(s: s, stats: stats),
+          if (s.conn == ConnState.error && s.lastError.isNotEmpty)
+            _ErrorCard(s: s),
+          _ConfigCard(s: s, node: node),
           _SpeedCards(s: s),
           _DetailsToggle(
             open: _details,
@@ -185,215 +188,113 @@ class _NoNodeCard extends StatelessWidget {
   }
 }
 
-/// The node card: its name and address, the feature pills, a big round
-/// connect button in the middle and the state pill (with the latency once
-/// connected) beneath it.
-class _HeroCard extends StatelessWidget {
+/// The status card, after ClashMetaForAndroid's large action card: a filled
+/// card — the accent while running, grey while stopped — with a 30pt icon,
+/// a title and a line of subtext. The whole card is the switch.
+class _StatusCard extends StatelessWidget {
   final AppState s;
-  final NodeConfig node;
   final StatsSnapshot? stats;
-  const _HeroCard({required this.s, required this.node, required this.stats});
+  const _StatusCard({required this.s, required this.stats});
 
   @override
   Widget build(BuildContext context) {
-    final tags = node.featureTags;
-    final st = s.isConnected ? stats : null;
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            node.name,
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            node.server,
-            style: const TextStyle(
-              fontFamily: 'monospace',
-              fontSize: 14,
-              color: YamabikoColors.greyText,
-            ),
-          ),
-          if (tags.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: tags
-                  .map((t) => FeatureTag(t, green: t == 'QUIC 伪装'))
-                  .toList(),
-            ),
-          ],
-          if (s.conn == ConnState.error && s.lastError.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: YamabikoColors.redSoft,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    s.lastError,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: YamabikoColors.red,
-                    ),
-                  ),
-                  if (s.errorLogs.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    GestureDetector(
-                      onTap: () => _showErrorLogs(context, s.errorLogs),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Text(
-                          '查看核心日志（${s.errorLogs.split('\n').length} 行）',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: YamabikoColors.greyText,
-                            decoration: TextDecoration.underline,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: 18),
-          Center(child: _ConnectButton(s: s)),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              StatusBadge(s.conn),
-              if (st != null) ...[
-                const SizedBox(width: 8),
-                _LatencyChip(ms: st.rttMs),
-              ],
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A small pill with the current latency: green under 80 ms, amber under
-/// 200 ms, red beyond.
-class _LatencyChip extends StatelessWidget {
-  final double ms;
-  const _LatencyChip({required this.ms});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = ms < 80
-        ? YamabikoColors.green
-        : (ms < 200 ? YamabikoColors.orange : YamabikoColors.red);
-    final soft = ms < 80
-        ? YamabikoColors.greenSoft
-        : (ms < 200 ? YamabikoColors.orangeSoft : YamabikoColors.redSoft);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: soft,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        '${ms.toStringAsFixed(0)} ms',
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: color,
-        ),
-      ),
-    );
-  }
-}
-
-/// The round connect button — green 连接 (bolt) when idle, soft 断开连接
-/// once up. Its label stays a Text so `find.text('连接')` drives it.
-class _ConnectButton extends StatelessWidget {
-  final AppState s;
-  const _ConnectButton({required this.s});
-
-  @override
-  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final connected = s.isConnected;
     final busy = s.isBusy;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    if (connected) {
-      return SizedBox(
-        width: 104,
-        height: 104,
-        child: FilledButton(
-          onPressed: s.stop,
-          style: FilledButton.styleFrom(
-            shape: const CircleBorder(),
-            padding: EdgeInsets.zero,
-            fixedSize: const Size(104, 104),
-            backgroundColor: dark
-                ? const Color(0xFF3A1C1C)
-                : YamabikoColors.redSoft,
-            foregroundColor: YamabikoColors.red,
-          ),
-          child: const Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.stop_rounded, size: 32),
-              SizedBox(height: 2),
-              Text(
-                '断开连接',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-              ),
-            ],
-          ),
+    final st = connected ? stats : null;
+    final activePaths = s.paths.where((p) => p.active).length;
+    final title = connected ? '运行中' : (busy ? '连接中…' : '已停止');
+    final sub = connected
+        ? '已转发 ${formatBytes(s.totalBytesDown + s.totalBytesUp)}'
+              '${st != null ? ' · ${st.rttMs.toStringAsFixed(0)} ms · $activePaths/${s.paths.length} 路活跃' : ''}'
+        : (busy ? '正在建立隧道…' : '点此启动');
+    final bg = connected
+        ? YamabikoColors.green
+        : (dark ? YamabikoColors.cardDark : YamabikoColors.stopped);
+    final shadow = Design.instance.tokens.shadow;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: busy ? null : (connected ? s.stop : s.start),
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(16, 7, 16, 7),
+        constraints: const BoxConstraints(minHeight: 85),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(Design.instance.r(8)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: dark ? 0.35 : 0.16),
+              blurRadius: 10 * shadow,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
-      );
-    }
-    return SizedBox(
-      width: 104,
-      height: 104,
-      child: FilledButton(
-        onPressed: busy ? null : s.start,
-        style: FilledButton.styleFrom(
-          shape: const CircleBorder(),
-          padding: EdgeInsets.zero,
-          fixedSize: const Size(104, 104),
-          backgroundColor: YamabikoColors.green,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor: YamabikoColors.greenSoft,
-        ),
-        child: busy
-            ? const SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Column(
-                mainAxisSize: MainAxisSize.min,
+        child: Row(
+          children: [
+            busy
+                ? const SizedBox(
+                    width: 26,
+                    height: 26,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : Icon(
+                    connected
+                        ? Icons.check_circle_outline
+                        : Icons.block_outlined,
+                    size: 30,
+                    color: Colors.white.withValues(
+                      alpha: connected ? 0.95 : 0.72,
+                    ),
+                  ),
+            const SizedBox(width: 20),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.bolt, size: 32),
-                  SizedBox(height: 2),
                   Text(
-                    '连接',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                    title,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    sub,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: Colors.white.withValues(alpha: 0.78),
+                    ),
                   ),
                 ],
               ),
+            ),
+            if (connected)
+              Text(
+                '点此断开',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Colors.white.withValues(alpha: 0.65),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _SplitCard extends StatelessWidget {
+/// The last start error and the way into the core's log, shown under the
+/// status card.
+class _ErrorCard extends StatelessWidget {
   final AppState s;
-  const _SplitCard({required this.s});
+  const _ErrorCard({required this.s});
 
   @override
   Widget build(BuildContext context) {
@@ -401,13 +302,103 @@ class _SplitCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SectionHeader(
-            '分流策略',
-            trailing: s.split == SplitMode.global ? '全局模式' : '规则模式',
+          Text(
+            s.lastError,
+            style: const TextStyle(fontSize: 12, color: YamabikoColors.red),
           ),
+          if (s.errorLogs.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            GestureDetector(
+              onTap: () => _showErrorLogs(context, s.errorLogs),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Text(
+                  '查看核心日志（${s.errorLogs.split('\n').length} 行）',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: YamabikoColors.greyText,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 配置: the node in use — name, address, feature pills — and the split
+/// switch right under it.
+class _ConfigCard extends StatelessWidget {
+  final AppState s;
+  final NodeConfig node;
+  const _ConfigCard({required this.s, required this.node});
+
+  @override
+  Widget build(BuildContext context) {
+    final tags = node.featureTags;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.view_list_outlined,
+                size: 30,
+                color: YamabikoColors.greyText,
+              ),
+              const SizedBox(width: 20),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      '配置',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      '已激活 · ${node.name}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: YamabikoColors.greyText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            node.server,
+            style: const TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 13,
+              color: YamabikoColors.greyText,
+            ),
+          ),
+          if (tags.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final t in tags) FeatureTag(t, green: t == 'QUIC 伪装'),
+              ],
+            ),
+          ],
           const SizedBox(height: 14),
           const SplitControl(),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Text(
             s.split == SplitMode.global ? '所有公网流量均经隧道传输' : '智能分流本地直连与远端隧道流量',
             style: const TextStyle(

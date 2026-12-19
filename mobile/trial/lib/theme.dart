@@ -22,6 +22,13 @@ class YamabikoPalette {
 
 const List<YamabikoPalette> yamabikoPalettes = [
   YamabikoPalette(
+    'nozomi',
+    'Nozomi',
+    'のぞみ',
+    Color(0xFF1E4376),
+    Color(0xFFDCE6F2),
+  ),
+  YamabikoPalette(
     'yamabiko',
     'Yamabiko',
     'やまびこ',
@@ -78,18 +85,21 @@ class YamabikoColors {
   static Color get green => _palette.accent;
   static Color get greenSoft => _palette.accentSoft;
 
-  static const Color field = Color(0xFFF1F1F6);
-  static const Color fieldDark = Color(0xFF0E1015);
+  static const Color field = Color(0xFFFAFAFA);
+  static const Color fieldDark = Color(0xFF121212);
   static const Color card = Colors.white;
-  static const Color cardDark = Color(0xFF1A1D24);
+  static const Color cardDark = Color(0xFF202020);
   static const Color orange = Color(0xFFE8A33D);
   static const Color orangeSoft = Color(0xFFFDEBD3);
   static const Color red = Color(0xFFE53935);
   static const Color redSoft = Color(0xFFFAD4D4);
   static const Color greyText = Color(0xFF8E8E93);
-  static const Color tile = Color(0xFFECECF0);
-  static const Color tileDark = Color(0xFF262A33);
+  static const Color tile = Color(0xFFEFEFEF);
+  static const Color tileDark = Color(0xFF2B2B2B);
+
+  /// The grey 「已停止」 card of the status screen (light theme).
+  static const Color stopped = Color(0xFF808080);
 }
 
 /// The app's own release, shown at the foot of the settings page.
-const String kAppVersion = '2.2.0';
+const String kAppVersion = '2.3.0';

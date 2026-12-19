@@ -32,7 +32,7 @@ class GlassBackdrop extends StatelessWidget {
         if (!t.glass) {
           // Flat: one calm tone behind white cards, no glows to bend.
           return ColoredBox(
-            color: dark ? const Color(0xFF0E1015) : YamabikoColors.field,
+            color: dark ? YamabikoColors.fieldDark : YamabikoColors.field,
             child: child,
           );
         }
@@ -129,35 +129,39 @@ class GlassSurface extends StatelessWidget {
             ? const <BoxShadow>[]
             : [
                 BoxShadow(
-                  color: (dark
-                          ? const Color(0x33000000)
-                          : const Color(0x12000000))
-                      .withValues(
-                        alpha:
-                            (dark ? 0.20 : 0.07) *
-                            t.shadow,
-                      ),
+                  color:
+                      (dark ? const Color(0x33000000) : const Color(0x12000000))
+                          .withValues(alpha: (dark ? 0.20 : 0.07) * t.shadow),
                   blurRadius: 20 * t.radius,
                   offset: Offset(0, 6 * t.radius),
                 ),
               ];
         if (!t.glass) {
-          // Flat surface: tone alone separates the card from the page.
-          return Container(
-            margin: margin,
-            padding: padding,
-            decoration: BoxDecoration(
-              color: tint ?? (dark ? YamabikoColors.cardDark : Colors.white),
-              borderRadius: r,
-              border: Border.all(
-                color: dark
-                    ? const Color(0x14FFFFFF)
-                    : const Color(0x0F000000),
-                width: 1,
+          // Flat surface: tone alone separates the card from the page. The
+          // body is a Material so ListTiles inside keep their ink on it.
+          return Padding(
+            padding: margin,
+            child: DecoratedBox(
+              decoration: BoxDecoration(borderRadius: r, boxShadow: shadow),
+              child: Material(
+                color: tint ?? (dark ? YamabikoColors.cardDark : Colors.white),
+                borderRadius: r,
+                clipBehavior: Clip.antiAlias,
+                child: Container(
+                  padding: padding,
+                  decoration: BoxDecoration(
+                    borderRadius: r,
+                    border: Border.all(
+                      color: dark
+                          ? const Color(0x14FFFFFF)
+                          : const Color(0x0F000000),
+                      width: 1,
+                    ),
+                  ),
+                  child: child,
+                ),
               ),
-              boxShadow: shadow,
             ),
-            child: child,
           );
         }
         final fill =
@@ -168,10 +172,7 @@ class GlassSurface extends StatelessWidget {
           child: ClipRRect(
             borderRadius: r,
             child: BackdropFilter(
-              filter: ui.ImageFilter.blur(
-                sigmaX: t.blur,
-                sigmaY: t.blur,
-              ),
+              filter: ui.ImageFilter.blur(sigmaX: t.blur, sigmaY: t.blur),
               child: CustomPaint(
                 foregroundPainter: GlassRimPainter(dark: dark, radius: rr),
                 child: DecoratedBox(
