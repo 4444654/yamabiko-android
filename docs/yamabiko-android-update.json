@@ -1,0 +1,22 @@
+{
+  "version": "2.9.0",
+  "notes": "2.9.0: 跟上上游 rc.3 — 新增「握手伪装」Chrome 握手（look），一键把连接伪装成浏览器的 QUIC 握手；核心换 tsubasa rc.3（窄带流、多端口服务端等）",
+  "publishedAt": "2026-12-19T14:21:50Z",
+  "apks": {
+    "arm64-v8a": {
+      "url": "https://dl.1122275.xyz/yamabiko-android-arm64-v8a-2.9.0.apk",
+      "size": 32073587,
+      "sha256": "318884245331f3ac1bfacbda1411337dfd1cf2f4379083827c98384a6489bc9b"
+    },
+    "armeabi-v7a": {
+      "url": "https://dl.1122275.xyz/yamabiko-android-armeabi-v7a-2.9.0.apk",
+      "size": 29447097,
+      "sha256": "2b4e4ca5b7622b0aeba2cce23df35803fecfcb9b6ea5630bc8f14932779da4b3"
+    },
+    "x86_64": {
+      "url": "https://dl.1122275.xyz/yamabiko-android-x86_64-2.9.0.apk",
+      "size": 34318916,
+      "sha256": "f6ad686c9cbaf7054bb3dce98adc98ca5c919caa7a507c5583ae08be16dd9e46"
+    }
+  }
+}
