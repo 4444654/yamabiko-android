@@ -7,6 +7,7 @@ import '../models.dart';
 import '../theme.dart';
 import '../update_ui.dart';
 import '../widgets.dart';
+import 'design_page.dart';
 import 'logs_page.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -181,6 +182,48 @@ class _SettingsPageState extends State<SettingsPage> {
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) => const LogsPage(),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                    const _SectionLabel('设计'),
+                    AppCard(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                          ),
+                          leading: Icon(
+                            Icons.tune,
+                            color: YamabikoColors.green,
+                            size: 22,
+                          ),
+                          title: const Text(
+                            '设计参数',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: const Text(
+                            '圆角 · 间距 · 字号 · 阴影 · 玻璃材质，随时可调',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: YamabikoColors.greyText,
+                            ),
+                          ),
+                          trailing: const Icon(
+                            Icons.chevron_right,
+                            color: YamabikoColors.greyText,
+                          ),
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const DesignPage(),
                               ),
                             );
                           },

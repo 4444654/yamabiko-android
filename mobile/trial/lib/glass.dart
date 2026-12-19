@@ -9,6 +9,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'design.dart';
 import 'theme.dart';
 
 /// Blur sigma behind every frosted surface.
@@ -22,41 +23,54 @@ class GlassBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final accent = YamabikoColors.green;
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: dark
-                    ? const [Color(0xFF12141A), Color(0xFF0B0D11)]
-                    : const [Color(0xFFF7F8FC), Color(0xFFE9EBF2)],
+    return ListenableBuilder(
+      listenable: Design.instance,
+      builder: (context, _) {
+        final t = Design.instance.tokens;
+        final dark = Theme.of(context).brightness == Brightness.dark;
+        final accent = YamabikoColors.green;
+        if (!t.glass) {
+          // Flat: one calm tone behind white cards, no glows to bend.
+          return ColoredBox(
+            color: dark ? const Color(0xFF0E1015) : YamabikoColors.field,
+            child: child,
+          );
+        }
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: dark
+                        ? const [Color(0xFF12141A), Color(0xFF0B0D11)]
+                        : const [Color(0xFFF7F8FC), Color(0xFFE9EBF2)],
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-        Positioned(
-          top: -140,
-          right: -90,
-          child: _Glow(
-            color: accent.withValues(alpha: dark ? 0.30 : 0.20),
-            size: 340,
-          ),
-        ),
-        Positioned(
-          top: 200,
-          left: -130,
-          child: _Glow(
-            color: accent.withValues(alpha: dark ? 0.18 : 0.10),
-            size: 300,
-          ),
-        ),
-        Positioned.fill(child: child),
-      ],
+            Positioned(
+              top: -140,
+              right: -90,
+              child: _Glow(
+                color: accent.withValues(alpha: dark ? 0.30 : 0.20),
+                size: 340,
+              ),
+            ),
+            Positioned(
+              top: 200,
+              left: -130,
+              child: _Glow(
+                color: accent.withValues(alpha: dark ? 0.18 : 0.10),
+                size: 300,
+              ),
+            ),
+            Positioned.fill(child: child),
+          ],
+        );
+      },
     );
   }
 }
@@ -104,45 +118,83 @@ class GlassSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final r = BorderRadius.circular(radius);
-    final fill =
-        tint ?? (dark ? const Color(0xB31A1D24) : const Color(0xB8FFFFFF));
-    return Container(
-      margin: margin,
-      decoration: BoxDecoration(
-        borderRadius: r,
-        boxShadow: [
-          BoxShadow(
-            color: dark ? const Color(0x33000000) : const Color(0x12000000),
-            blurRadius: 20,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: r,
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: kGlassBlur, sigmaY: kGlassBlur),
-          child: CustomPaint(
-            foregroundPainter: GlassRimPainter(dark: dark, radius: radius),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: r,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    fill,
-                    dark ? const Color(0x99181B21) : const Color(0x99F7F8FC),
-                  ],
+    return ListenableBuilder(
+      listenable: Design.instance,
+      builder: (context, _) {
+        final t = Design.instance.tokens;
+        final dark = Theme.of(context).brightness == Brightness.dark;
+        final rr = radius * t.radius;
+        final r = BorderRadius.circular(rr);
+        final shadow = t.shadow <= 0
+            ? const <BoxShadow>[]
+            : [
+                BoxShadow(
+                  color: (dark
+                          ? const Color(0x33000000)
+                          : const Color(0x12000000))
+                      .withValues(
+                        alpha:
+                            (dark ? 0.20 : 0.07) *
+                            t.shadow,
+                      ),
+                  blurRadius: 20 * t.radius,
+                  offset: Offset(0, 6 * t.radius),
+                ),
+              ];
+        if (!t.glass) {
+          // Flat surface: tone alone separates the card from the page.
+          return Container(
+            margin: margin,
+            padding: padding,
+            decoration: BoxDecoration(
+              color: tint ?? (dark ? YamabikoColors.cardDark : Colors.white),
+              borderRadius: r,
+              border: Border.all(
+                color: dark
+                    ? const Color(0x14FFFFFF)
+                    : const Color(0x0F000000),
+                width: 1,
+              ),
+              boxShadow: shadow,
+            ),
+            child: child,
+          );
+        }
+        final fill =
+            tint ?? (dark ? const Color(0xB31A1D24) : const Color(0xB8FFFFFF));
+        return Container(
+          margin: margin,
+          decoration: BoxDecoration(borderRadius: r, boxShadow: shadow),
+          child: ClipRRect(
+            borderRadius: r,
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(
+                sigmaX: t.blur,
+                sigmaY: t.blur,
+              ),
+              child: CustomPaint(
+                foregroundPainter: GlassRimPainter(dark: dark, radius: rr),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: r,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        fill,
+                        dark
+                            ? const Color(0x99181B21)
+                            : const Color(0x99F7F8FC),
+                      ],
+                    ),
+                  ),
+                  child: Padding(padding: padding, child: child),
                 ),
               ),
-              child: Padding(padding: padding, child: child),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

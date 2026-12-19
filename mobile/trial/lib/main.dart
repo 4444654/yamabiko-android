@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_state.dart';
+import 'design.dart';
 import 'glass.dart';
 import 'pages/nodes_page.dart';
 import 'pages/run_page.dart';
@@ -20,6 +21,7 @@ Future<void> main() async {
   final sp = await SharedPreferences.getInstance();
   AppState.instance.themeMode = sp.getString('theme') ?? 'auto';
   AppState.instance.palette = sp.getString('palette') ?? 'yamabiko';
+  await Design.instance.load();
   runApp(const YamabikoApp());
   AppState.instance.load();
 }
@@ -30,7 +32,7 @@ class YamabikoApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: AppState.instance,
+      listenable: Listenable.merge([AppState.instance, Design.instance]),
       builder: (context, _) {
         final s = AppState.instance;
         YamabikoColors.usePalette(s.palette);
@@ -52,6 +54,13 @@ class YamabikoApp extends StatelessWidget {
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
+          // 设计参数 → 字号: one textScaler for every text in the app.
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(Design.instance.tokens.typeSize),
+            ),
+            child: child!,
+          ),
           home: const MainShell(),
         );
       },
@@ -61,7 +70,7 @@ class YamabikoApp extends StatelessWidget {
 
 ThemeData _theme(Brightness b) {
   final dark = b == Brightness.dark;
-  return ThemeData(
+  final base = ThemeData(
     useMaterial3: true,
     colorSchemeSeed: YamabikoColors.green,
     brightness: b,
@@ -71,6 +80,30 @@ ThemeData _theme(Brightness b) {
     splashFactory: InkSparkle.splashFactory,
     appBarTheme: const AppBarTheme(elevation: 0, scrolledUnderElevation: 0),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+  );
+  // Tabular figures: every number in the app lines up column-wise.
+  TextStyle? tnum(TextStyle? s) => s?.copyWith(
+    fontFeatures: const [ui.FontFeature.tabularFigures()],
+  );
+  final t = base.textTheme;
+  return base.copyWith(
+    textTheme: t.copyWith(
+      displayLarge: tnum(t.displayLarge),
+      displayMedium: tnum(t.displayMedium),
+      displaySmall: tnum(t.displaySmall),
+      headlineLarge: tnum(t.headlineLarge),
+      headlineMedium: tnum(t.headlineMedium),
+      headlineSmall: tnum(t.headlineSmall),
+      titleLarge: tnum(t.titleLarge),
+      titleMedium: tnum(t.titleMedium),
+      titleSmall: tnum(t.titleSmall),
+      bodyLarge: tnum(t.bodyLarge),
+      bodyMedium: tnum(t.bodyMedium),
+      bodySmall: tnum(t.bodySmall),
+      labelLarge: tnum(t.labelLarge),
+      labelMedium: tnum(t.labelMedium),
+      labelSmall: tnum(t.labelSmall),
+    ),
   );
 }
 

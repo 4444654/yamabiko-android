@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_state.dart';
+import 'design.dart';
 import 'glass.dart';
 import 'models.dart';
 import 'theme.dart';
@@ -83,11 +84,14 @@ class AppCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassSurface(
-      padding: padding,
-      margin: margin,
-      radius: 22,
-      child: child,
+    return ListenableBuilder(
+      listenable: Design.instance,
+      builder: (context, _) => GlassSurface(
+        padding: scaleInsets(padding, Design.instance.tokens.density),
+        margin: margin,
+        radius: 22,
+        child: child,
+      ),
     );
   }
 }
@@ -242,62 +246,70 @@ class SegmentedControl<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final index = values.indexOf(value);
-    return Container(
-      height: 42,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: dark ? const Color(0x40000000) : const Color(0x12000000),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: dark ? const Color(0x1FFFFFFF) : const Color(0x14000000),
-          width: 0.5,
-        ),
-      ),
-      child: LayoutBuilder(
-        builder: (context, c) {
-          final seg = c.maxWidth / values.length;
-          return Stack(
-            children: [
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 320),
-                curve: Curves.easeOutBack,
-                left: seg * (index < 0 ? 0 : index),
-                top: 0,
-                bottom: 0,
-                width: seg,
-                child: const GlassLens(),
-              ),
-              Row(
+    return ListenableBuilder(
+      listenable: Design.instance,
+      builder: (context, _) {
+        final dark = Theme.of(context).brightness == Brightness.dark;
+        final index = values.indexOf(value);
+        final radius = Design.instance.r(14);
+        return Container(
+          height: 42,
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: dark ? const Color(0x40000000) : const Color(0x12000000),
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(
+              color: dark ? const Color(0x1FFFFFFF) : const Color(0x14000000),
+              width: 0.5,
+            ),
+          ),
+          child: LayoutBuilder(
+            builder: (context, c) {
+              final seg = c.maxWidth / values.length;
+              return Stack(
                 children: [
-                  for (var i = 0; i < values.length; i++)
-                    Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => onChanged(values[i]),
-                        child: Center(
-                          child: Text(
-                            labels[i],
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: values[i] == value
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              color: values[i] == value
-                                  ? (dark ? Colors.white : Colors.black)
-                                  : YamabikoColors.greyText,
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 320),
+                    curve: Curves.easeOutBack,
+                    left: seg * (index < 0 ? 0 : index),
+                    top: 0,
+                    bottom: 0,
+                    width: seg,
+                    child: GlassLens(
+                      radius: BorderRadius.circular(Design.instance.r(11)),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      for (var i = 0; i < values.length; i++)
+                        Expanded(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => onChanged(values[i]),
+                            child: Center(
+                              child: Text(
+                                labels[i],
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: values[i] == value
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: values[i] == value
+                                      ? (dark ? Colors.white : Colors.black)
+                                      : YamabikoColors.greyText,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
+                    ],
+                  ),
                 ],
-              ),
-            ],
-          );
-        },
-      ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }
