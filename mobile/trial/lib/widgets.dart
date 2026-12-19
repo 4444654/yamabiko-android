@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_state.dart';
+import 'glass.dart';
 import 'models.dart';
 import 'theme.dart';
 
@@ -67,8 +68,8 @@ class PageHeader extends StatelessWidget {
   }
 }
 
-/// A rounded card. The iOS client's cards are white (dark: near-black) with a
-/// 22pt radius, 18pt padding and 16pt side margins.
+/// A rounded card: frosted glass, the iOS 26 look — 22pt radius, 18pt padding
+/// and 16pt side margins, as the iOS client's cards.
 class AppCard extends StatelessWidget {
   final Widget child;
   final EdgeInsets padding;
@@ -82,14 +83,10 @@ class AppCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      margin: margin,
+    return GlassSurface(
       padding: padding,
-      decoration: BoxDecoration(
-        color: dark ? YamabikoColors.cardDark : YamabikoColors.card,
-        borderRadius: BorderRadius.circular(22),
-      ),
+      margin: margin,
+      radius: 22,
       child: child,
     );
   }
@@ -227,8 +224,8 @@ class MetricTile extends StatelessWidget {
   }
 }
 
-/// A segmented control: the iOS one is a rounded grey track with a white
-/// thumb on the chosen segment.
+/// A segmented control: a glass track whose selected segment carries a glass
+/// lens that travels to the choice with a spring (GlassTabs, in miniature).
 class SegmentedControl<T> extends StatelessWidget {
   final List<T> values;
   final List<String> labels;
@@ -246,54 +243,60 @@ class SegmentedControl<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final index = values.indexOf(value);
     return Container(
-      height: 40,
+      height: 42,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: dark ? YamabikoColors.tileDark : YamabikoColors.tile,
-        borderRadius: BorderRadius.circular(12),
+        color: dark ? const Color(0x40000000) : const Color(0x12000000),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: dark ? const Color(0x1FFFFFFF) : const Color(0x14000000),
+          width: 0.5,
+        ),
       ),
-      child: Row(
-        children: [
-          for (var i = 0; i < values.length; i++)
-            Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onChanged(values[i]),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: values[i] == value
-                        ? (dark ? const Color(0xFF343A45) : Colors.white)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(9),
-                    boxShadow: values[i] == value
-                        ? const [
-                            BoxShadow(
-                              color: Color(0x14000000),
-                              blurRadius: 4,
-                              offset: Offset(0, 1),
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: Text(
-                    labels[i],
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: values[i] == value
-                          ? FontWeight.w700
-                          : FontWeight.w500,
-                      color: values[i] == value
-                          ? (dark ? Colors.white : Colors.black)
-                          : YamabikoColors.greyText,
-                    ),
-                  ),
-                ),
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final seg = c.maxWidth / values.length;
+          return Stack(
+            children: [
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 320),
+                curve: Curves.easeOutBack,
+                left: seg * (index < 0 ? 0 : index),
+                top: 0,
+                bottom: 0,
+                width: seg,
+                child: const GlassLens(),
               ),
-            ),
-        ],
+              Row(
+                children: [
+                  for (var i = 0; i < values.length; i++)
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => onChanged(values[i]),
+                        child: Center(
+                          child: Text(
+                            labels[i],
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: values[i] == value
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: values[i] == value
+                                  ? (dark ? Colors.white : Colors.black)
+                                  : YamabikoColors.greyText,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }

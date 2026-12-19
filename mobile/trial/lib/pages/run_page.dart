@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../glass.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../update_ui.dart';
@@ -239,7 +240,7 @@ class _NodeCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 16),
-          _ConnectButton(s: s),
+          Swell(child: _ConnectButton(s: s)),
         ],
       ),
     );
