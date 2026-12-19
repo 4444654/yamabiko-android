@@ -74,12 +74,48 @@ class CoreLauncher {
     );
   }
 
-  /// Starts yamabiko and returns at once; whether it came up shows in the
-  /// panel's next poll. Throws if the command could not be run at all.
+  /// Starts yamabiko: at once where it needs no rights, and where it does,
+  /// once the system's prompt for them has been answered. Whether yamabiko
+  /// came up shows in the panel's next poll. Throws if the command could not
+  /// be run, or if the rights were not given.
   Future<void> start() async {
     final withRights = needsRights(await File(config).readAsString());
     final (exe, args) =
         command(windows: Platform.isWindows, withRights: withRights);
+    if (Platform.isWindows && withRights) {
+      await askThrough(exe, args);
+      return;
+    }
     await Process.start(exe, args, mode: ProcessStartMode.detached);
   }
+
+  /// Runs the program that asks the system for rights (PowerShell, on
+  /// Windows) and waits for it to end, which it does when the prompt has been
+  /// answered: yamabiko is then started by the system and outlives both.
+  ///
+  /// It is not started detached, as yamabiko itself is. PowerShell is a
+  /// console program and a detached process has no console: started so it
+  /// runs nothing and ends at once with a status of 0, and the Start button
+  /// did nothing at all (Windows 11, Windows PowerShell 5.1). Started
+  /// attached it is given no window to show, and its status says whether the
+  /// rights were given.
+  static Future<void> askThrough(String exe, List<String> args) async {
+    final r = await Process.run(exe, args);
+    if (r.exitCode == 0) return;
+    final said = '${r.stderr}'
+        .split('\n')
+        .map((l) => l.trim())
+        .firstWhere((l) => l.isNotEmpty, orElse: () => 'status ${r.exitCode}');
+    throw StartFailed(
+        'administrator rights were not given, or yamabiko could not be '
+        'started: $said');
+  }
+}
+
+/// Why yamabiko was not started, in words for the person at the panel.
+class StartFailed implements Exception {
+  final String why;
+  const StartFailed(this.why);
+  @override
+  String toString() => why;
 }
