@@ -77,4 +77,27 @@ class YamabikoCore {
       await _channel.invokeMethod<String>('tunnelControl',
           {'method': method, 'target': target, 'body': body}) ??
       '';
+
+  // ---- self-update ----
+
+  /// The device's primary ABI ("arm64-v8a", "armeabi-v7a", "x86_64").
+  static Future<String> abi() async =>
+      await _channel.invokeMethod<String>('abi') ?? '';
+
+  /// The app's cache directory (absolute path).
+  static Future<String> cacheDir() async =>
+      await _channel.invokeMethod<String>('cacheDir') ?? '';
+
+  /// Whether the system lets this app install packages (the "install unknown
+  /// apps" switch); always true before Android O.
+  static Future<bool> canInstall() async =>
+      await _channel.invokeMethod<bool>('canInstall') ?? false;
+
+  /// Opens the system screen where this app may be allowed to install apps.
+  static Future<void> openInstallSettings() =>
+      _channel.invokeMethod<void>('openInstallSettings');
+
+  /// Hands [path] (an APK in this app's own storage) to the system installer.
+  static Future<bool> installApk(String path) async =>
+      await _channel.invokeMethod<bool>('installApk', path) ?? false;
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../models.dart';
 import '../theme.dart';
+import '../update_ui.dart';
 import '../widgets.dart';
 import 'logs_page.dart';
 
@@ -183,6 +184,52 @@ class _SettingsPageState extends State<SettingsPage> {
                               ),
                             );
                           },
+                        ),
+                      ),
+                    ),
+                    const _SectionLabel('版本与更新'),
+                    AppCard(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                          ),
+                          leading: Icon(
+                            Icons.system_update_outlined,
+                            color: YamabikoColors.green,
+                            size: 22,
+                          ),
+                          title: const Text(
+                            '检查更新',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: Text(
+                            updateLine(s),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: YamabikoColors.greyText,
+                            ),
+                          ),
+                          trailing: s.updateChecking
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.chevron_right,
+                                  color: YamabikoColors.greyText,
+                                ),
+                          onTap: s.updateChecking
+                              ? null
+                              : () => onUpdateTap(context),
                         ),
                       ),
                     ),

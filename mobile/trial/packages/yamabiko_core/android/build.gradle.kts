@@ -59,4 +59,6 @@ dependencies {
     // carry a local .aar into its own AAR); the application module pulls the
     // same file in as an `implementation` dependency so it lands in the APK.
     compileOnly(files("libs/yamabiko.aar"))
+    // FileProvider, for handing a downloaded APK to the system installer.
+    implementation("androidx.core:core:1.13.1")
 }

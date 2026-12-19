@@ -6,9 +6,13 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.net.VpnService
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -150,6 +154,14 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
             "vpnActive" -> result.success(vpnUp())
             "chnrouteInfo" -> result.success(mobile.Mobile.chnrouteInfo())
             "updateChnroute" -> background(result) { mobile.Mobile.updateChnroute() }
+            "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "")
+            "cacheDir" -> result.success(appContext?.cacheDir?.absolutePath ?: "")
+            "canInstall" -> result.success(canInstall())
+            "openInstallSettings" -> {
+                openInstallSettings()
+                result.success(null)
+            }
+            "installApk" -> installApk(call.arguments as? String ?: "", result)
             else -> result.notImplemented()
         }
     }
@@ -276,6 +288,56 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
             }
         }
         return vpnUp()
+    }
+
+    // ---- self-update ----
+
+    /** Whether Android lets this app install a package ("install unknown apps"). */
+    private fun canInstall(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        val ctx = appContext ?: return false
+        return ctx.packageManager.canRequestPackageInstalls()
+    }
+
+    /** Opens the system switch that lets this app install packages. */
+    private fun openInstallSettings() {
+        val ctx = appContext ?: return
+        val i = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:${ctx.packageName}"),
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            ctx.startActivity(i)
+        } catch (_: Throwable) {
+        }
+    }
+
+    /**
+     * Hands [path] (an APK this app downloaded into its own cache) to the
+     * system installer. The download is private to this app, so it is handed
+     * over as a FileProvider content URI, not a file path.
+     */
+    private fun installApk(path: String, result: MethodChannel.Result) {
+        val ctx = appContext
+        if (ctx == null) {
+            result.error("update", "no application context", null)
+            return
+        }
+        val f = java.io.File(path)
+        if (!f.isFile) {
+            result.error("update", "the package is not there: $path", null)
+            return
+        }
+        try {
+            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.updates", f)
+            val i = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(i)
+            result.success(true)
+        } catch (t: Throwable) {
+            result.error("update", t.message ?: t.toString(), null)
+        }
     }
 
     // ---- helpers ----

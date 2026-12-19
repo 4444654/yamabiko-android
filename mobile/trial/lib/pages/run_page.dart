@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import '../app_state.dart';
 import '../models.dart';
 import '../theme.dart';
+import '../update_ui.dart';
 import '../widgets.dart';
 
 class RunPage extends StatelessWidget {
@@ -54,6 +55,49 @@ class RunPage extends StatelessWidget {
                 child: ListView(
                   padding: const EdgeInsets.only(top: 4, bottom: 28),
                   children: [
+                    if (s.updateAvailable != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                        child: GestureDetector(
+                          onTap: () => onUpdateTap(context),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: YamabikoColors.greenSoft,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.system_update_outlined,
+                                  size: 18,
+                                  color: YamabikoColors.green,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    s.updatePhase == 'ready'
+                                        ? '新版本 ${s.updateAvailable!.version} 已下载 · 点击安装'
+                                        : '发现新版本 ${s.updateAvailable!.version} · 点击更新',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                const Icon(
+                                  Icons.chevron_right,
+                                  size: 18,
+                                  color: YamabikoColors.greyText,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     if (node == null)
                       const _NoNodeCard()
                     else ...[

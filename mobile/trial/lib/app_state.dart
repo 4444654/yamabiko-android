@@ -15,6 +15,8 @@ import 'package:yamabiko_core/yamabiko_core.dart';
 
 import 'config.dart';
 import 'models.dart';
+import 'theme.dart';
+import 'update.dart';
 
 /// One sample of the throughput curve the run page draws.
 class SpeedPoint {
@@ -91,6 +93,15 @@ class AppState extends ChangeNotifier {
   String? _lastActive; // the exit or node in use, from the status body
   bool _polling = false;
 
+  // ---- app update ----
+  UpdateInfo? updateAvailable; // a newer build than this one
+  bool updateChecking = false;
+  String updatePhase = ''; // '' | 'downloading' | 'ready'
+  int updateGot = 0;
+  int updateTotal = 0;
+  String updateError = '';
+  String updatePath = ''; // the downloaded package, when ready
+
   NodeConfig? get activeNode => (activeIndex >= 0 && activeIndex < nodes.length)
       ? nodes[activeIndex]
       : null;
@@ -135,6 +146,9 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       version = '';
     }
+    // A newer build, looked up quietly in the background (the state keeps the
+    // last answer for a while: see checkUpdate).
+    unawaited(checkUpdate());
   }
 
   Future<void> _persist([SharedPreferences? sp]) async {
@@ -293,6 +307,93 @@ class AppState extends ChangeNotifier {
     _persist();
     notifyListeners();
     if (conn == ConnState.connected) restart();
+  }
+
+  // ------------------------------------------------------------- app update
+
+  /// Looks for a newer build than this one. Without [manual] the last answer
+  /// is kept six hours before the network is asked again.
+  Future<void> checkUpdate({bool manual = false}) async {
+    if (updateChecking) return;
+    if (!manual) {
+      final sp = await SharedPreferences.getInstance();
+      final last = sp.getInt('updateCheckedAt') ?? 0;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (now - last < 6 * 3600 * 1000) return;
+    }
+    updateChecking = true;
+    updateError = '';
+    notifyListeners();
+    try {
+      final info = await fetchUpdateInfo();
+      if (info == null) {
+        updateError = '检查更新失败，请检查网络';
+      } else {
+        updateAvailable = compareVersions(info.version, kAppVersion) > 0
+            ? info
+            : null;
+        if (updateAvailable == null) {
+          updatePhase = '';
+          updatePath = '';
+        }
+        final sp = await SharedPreferences.getInstance();
+        await sp.setInt(
+          'updateCheckedAt',
+          DateTime.now().millisecondsSinceEpoch,
+        );
+      }
+    } catch (_) {
+      updateError = '检查更新失败，请检查网络';
+    } finally {
+      updateChecking = false;
+      notifyListeners();
+    }
+  }
+
+  /// Downloads the newer build's package for this device's ABI into the
+  /// app's cache, checking its SHA-256, and leaves the path in [updatePath].
+  Future<String> downloadUpdate() async {
+    final info = updateAvailable;
+    if (info == null) throw StateError('没有可用的更新');
+    if (updatePhase == 'downloading') return updatePath;
+    updatePhase = 'downloading';
+    updateGot = 0;
+    updateTotal = 0;
+    updateError = '';
+    notifyListeners();
+    try {
+      final abi = await YamabikoCore.abi();
+      final path = await downloadUpdatePackage(
+        info,
+        abi,
+        onProgress: (got, total) {
+          updateGot = got;
+          updateTotal = total;
+          notifyListeners();
+        },
+      );
+      updatePath = path;
+      updatePhase = 'ready';
+      notifyListeners();
+      return path;
+    } catch (e) {
+      updatePhase = '';
+      updateError = _cleanError(e.toString());
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  /// Hands the downloaded package to the system installer. False when the
+  /// system first has to be told that this app may install packages: that
+  /// switch's screen was opened, and the answer is to tap 安装 again.
+  Future<bool> installUpdate() async {
+    if (updatePath.isEmpty) return false;
+    if (!await YamabikoCore.canInstall()) {
+      await YamabikoCore.openInstallSettings();
+      return false;
+    }
+    return YamabikoCore.installApk(updatePath);
   }
 
   void setThemeMode(String v) {
