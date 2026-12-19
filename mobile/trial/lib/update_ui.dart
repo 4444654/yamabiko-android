@@ -112,9 +112,9 @@ Future<void> showUpdateDialog(BuildContext context) async {
                     const SizedBox(height: 8),
                     Text(
                       '正在下载 ${_mb(s.updateGot)} / ${_mb(s.updateTotal)}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: YamabikoColors.greyText,
+                        color: YamabikoColors.muted(context),
                       ),
                     ),
                   ],

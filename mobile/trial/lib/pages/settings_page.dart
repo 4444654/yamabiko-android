@@ -135,9 +135,9 @@ class _SettingsPageState extends State<SettingsPage> {
                               subtitle: Text(
                                 '${s.chnrouteDate.isEmpty ? '—' : s.chnrouteDate} · '
                                 '${_thousands(s.chnrouteCount)} 条网段（每 7 天自动更新）',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
-                                  color: YamabikoColors.greyText,
+                                  color: YamabikoColors.muted(context),
                                 ),
                               ),
                               trailing: _updating
@@ -236,9 +236,9 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                           subtitle: Text(
                             updateLine(s),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: YamabikoColors.greyText,
+                              color: YamabikoColors.muted(context),
                             ),
                           ),
                           trailing: s.updateChecking
@@ -249,9 +249,9 @@ class _SettingsPageState extends State<SettingsPage> {
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : const Icon(
+                              : Icon(
                                   Icons.chevron_right,
-                                  color: YamabikoColors.greyText,
+                                  color: YamabikoColors.muted(context),
                                 ),
                           onTap: s.updateChecking
                               ? null
@@ -260,12 +260,12 @@ class _SettingsPageState extends State<SettingsPage> {
                       ),
                     ),
                     const SizedBox(height: 22),
-                    const Center(
+                    Center(
                       child: Text(
                         'Yamabiko v$kAppVersion',
                         style: TextStyle(
                           fontSize: 13,
-                          color: YamabikoColors.greyText,
+                          color: YamabikoColors.muted(context),
                         ),
                       ),
                     ),
@@ -306,12 +306,12 @@ class _Entry extends StatelessWidget {
           ? null
           : Text(
               subtitle,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
-                color: YamabikoColors.greyText,
+                color: YamabikoColors.muted(context),
               ),
             ),
-      trailing: const Icon(Icons.chevron_right, color: YamabikoColors.greyText),
+      trailing: Icon(Icons.chevron_right, color: YamabikoColors.muted(context)),
       onTap: onTap,
     );
   }
@@ -327,10 +327,10 @@ class _SectionLabel extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(22, 16, 22, 2),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w600,
-          color: YamabikoColors.greyText,
+          color: YamabikoColors.muted(context),
         ),
       ),
     );
@@ -389,7 +389,7 @@ class _PaletteDot extends StatelessWidget {
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                 color: selected
                     ? YamabikoColors.green
-                    : YamabikoColors.greyText,
+                    : YamabikoColors.muted(context),
               ),
             ),
           ],

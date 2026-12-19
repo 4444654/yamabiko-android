@@ -94,6 +94,15 @@ class YamabikoColors {
   static const Color red = Color(0xFFE53935);
   static const Color redSoft = Color(0xFFFAD4D4);
   static const Color greyText = Color(0xFF8E8E93);
+
+  /// Secondary text that clears 4.5:1 on the app's surfaces. #8E8E93 is only
+  /// 3.1:1 on the light field (fine for icons, too light for words), 5.0:1
+  /// on the dark card; these two pass on both themes.
+  static const Color mutedLight = Color(0xFF6C6C72);
+  static const Color mutedDark = Color(0xFFA0A0A8);
+
+  static Color muted(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? mutedDark : mutedLight;
   static const Color tile = Color(0xFFEFEFEF);
   static const Color tileDark = Color(0xFF2B2B2B);
 
@@ -102,4 +111,4 @@ class YamabikoColors {
 }
 
 /// The app's own release, shown at the foot of the settings page.
-const String kAppVersion = '2.6.0';
+const String kAppVersion = '2.7.0';

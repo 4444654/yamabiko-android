@@ -105,10 +105,10 @@ class _RunPageState extends State<RunPage> {
                         ),
                       ),
                     ),
-                    const Icon(
+                    Icon(
                       Icons.chevron_right,
                       size: 18,
-                      color: YamabikoColors.greyText,
+                      color: YamabikoColors.muted(context),
                     ),
                   ],
                 ),
@@ -155,7 +155,7 @@ class _NoNodeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const AppCard(
+    return AppCard(
       child: Column(
         children: [
           Text(
@@ -165,7 +165,7 @@ class _NoNodeCard extends StatelessWidget {
           SizedBox(height: 6),
           Text(
             '前往「节点」导入链接或手动添加',
-            style: TextStyle(color: YamabikoColors.greyText),
+            style: TextStyle(color: YamabikoColors.muted(context)),
           ),
         ],
       ),
@@ -304,9 +304,9 @@ class _ErrorCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Text(
                   '查看核心日志（${s.errorLogs.split('\n').length} 行）',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: YamabikoColors.greyText,
+                    color: YamabikoColors.muted(context),
                     decoration: TextDecoration.underline,
                   ),
                 ),
@@ -335,10 +335,10 @@ class _ConfigCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.view_list_outlined,
                 size: 30,
-                color: YamabikoColors.greyText,
+                color: YamabikoColors.muted(context),
               ),
               const SizedBox(width: 20),
               Expanded(
@@ -357,9 +357,9 @@ class _ConfigCard extends StatelessWidget {
                       '已激活 · ${node.name}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
-                        color: YamabikoColors.greyText,
+                        color: YamabikoColors.muted(context),
                       ),
                     ),
                   ],
@@ -370,10 +370,10 @@ class _ConfigCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             node.server,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'monospace',
               fontSize: 13,
-              color: YamabikoColors.greyText,
+              color: YamabikoColors.muted(context),
             ),
           ),
           if (tags.isNotEmpty) ...[
@@ -391,9 +391,9 @@ class _ConfigCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             s.split == SplitMode.global ? '所有公网流量均经隧道传输' : '智能分流本地直连与远端隧道流量',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
-              color: YamabikoColors.greyText,
+              color: YamabikoColors.muted(context),
             ),
           ),
         ],
@@ -438,7 +438,7 @@ class _SpeedCards extends StatelessWidget {
               kbps: s.upKbps,
               total: formatBytes(s.totalBytesUp),
               points: [for (final p in recent) p.upKbps],
-              color: YamabikoColors.greyText,
+              color: YamabikoColors.muted(context),
             ),
           ),
         ],
@@ -471,9 +471,9 @@ class _SpeedMini extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
-              color: YamabikoColors.greyText,
+              color: YamabikoColors.muted(context),
             ),
           ),
           const SizedBox(height: 2),
@@ -484,9 +484,9 @@ class _SpeedMini extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             '累计 $total',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
-              color: YamabikoColors.greyText,
+              color: YamabikoColors.muted(context),
             ),
           ),
           const SizedBox(height: 8),
@@ -565,7 +565,7 @@ class _DetailsToggle extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         child: Row(
           children: [
-            const Icon(Icons.tune, size: 18, color: YamabikoColors.greyText),
+            Icon(Icons.tune, size: 18, color: YamabikoColors.muted(context)),
             const SizedBox(width: 8),
             const Text(
               '链路详情',
@@ -574,16 +574,16 @@ class _DetailsToggle extends StatelessWidget {
             const Spacer(),
             Text(
               summary,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
-                color: YamabikoColors.greyText,
+                color: YamabikoColors.muted(context),
               ),
             ),
             const SizedBox(width: 4),
             Icon(
               open ? Icons.expand_less : Icons.expand_more,
               size: 20,
-              color: YamabikoColors.greyText,
+              color: YamabikoColors.muted(context),
             ),
           ],
         ),
@@ -707,7 +707,7 @@ class _LossCard extends StatelessWidget {
                       fontWeight: FontWeight.w800,
                       color: st != null
                           ? YamabikoColors.green
-                          : YamabikoColors.greyText,
+                          : YamabikoColors.muted(context),
                     ),
                   ),
                 ),
@@ -723,9 +723,9 @@ class _LossCard extends StatelessWidget {
                 Flexible(
                   child: Text(
                     stripRight,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
-                      color: YamabikoColors.greyText,
+                      color: YamabikoColors.muted(context),
                     ),
                     textAlign: TextAlign.right,
                   ),
@@ -770,17 +770,17 @@ class _StatsRow extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: _statTile('当前延迟', latency, latencySub)),
+              Expanded(child: _statTile(context, '当前延迟', latency, latencySub)),
               const SizedBox(width: 12),
-              Expanded(child: _statTile('传输通道', channel, pmtu)),
+              Expanded(child: _statTile(context, '传输通道', channel, pmtu)),
             ],
           ),
           const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(child: _statTile('累计下行', down, downSub)),
+              Expanded(child: _statTile(context, '累计下行', down, downSub)),
               const SizedBox(width: 12),
-              Expanded(child: _statTile('累计上行', up, upSub)),
+              Expanded(child: _statTile(context, '累计上行', up, upSub)),
             ],
           ),
         ],
@@ -789,7 +789,7 @@ class _StatsRow extends StatelessWidget {
   }
 }
 
-Widget _statTile(String label, String value, String sub) {
+Widget _statTile(BuildContext context, String label, String value, String sub) {
   return AppCard(
     margin: EdgeInsets.zero,
     padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -798,7 +798,7 @@ Widget _statTile(String label, String value, String sub) {
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 12, color: YamabikoColors.greyText),
+          style: TextStyle(fontSize: 12, color: YamabikoColors.muted(context)),
         ),
         const SizedBox(height: 4),
         Text(
@@ -808,7 +808,7 @@ Widget _statTile(String label, String value, String sub) {
         const SizedBox(height: 2),
         Text(
           sub,
-          style: const TextStyle(fontSize: 11, color: YamabikoColors.greyText),
+          style: TextStyle(fontSize: 11, color: YamabikoColors.muted(context)),
         ),
       ],
     ),
@@ -857,9 +857,9 @@ class _TracksCard extends StatelessWidget {
                 singlePath
                     ? '当前为单路径连接'
                     : (connected ? '正在采样…' : '连接后展示各路径实时延迟与丢包'),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
-                  color: YamabikoColors.greyText,
+                  color: YamabikoColors.muted(context),
                 ),
               ),
             )
@@ -882,7 +882,7 @@ class _TracksCard extends StatelessWidget {
                       size: 6,
                       color: p.active
                           ? YamabikoColors.green
-                          : YamabikoColors.greyText,
+                          : YamabikoColors.muted(context),
                     ),
                     const SizedBox(width: 4),
                     Text(
@@ -892,7 +892,7 @@ class _TracksCard extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                         color: p.active
                             ? YamabikoColors.green
-                            : YamabikoColors.greyText,
+                            : YamabikoColors.muted(context),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -914,9 +914,8 @@ class _TracksCard extends StatelessWidget {
                             decoration: BoxDecoration(
                               color: p.active
                                   ? YamabikoColors.green
-                                  : YamabikoColors.greyText.withValues(
-                                      alpha: 0.55,
-                                    ),
+                                  : YamabikoColors.muted(context)
+                                        .withValues(alpha: 0.55),
                               borderRadius: BorderRadius.circular(2),
                             ),
                           ),
@@ -939,9 +938,9 @@ class _TracksCard extends StatelessWidget {
                             ? '--'
                             : '${(p.loss! * 100).toStringAsFixed(1)}%',
                         textAlign: TextAlign.right,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: YamabikoColors.greyText,
+                          color: YamabikoColors.muted(context),
                         ),
                       ),
                     ),

@@ -56,7 +56,7 @@ class _LogsPageState extends State<LogsPage> {
         builder: (context, _) {
           final logs = s.logBuf;
           if (logs.trim().isEmpty) {
-            return const Center(
+            return Center(
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 32),
                 child: Column(
@@ -65,7 +65,7 @@ class _LogsPageState extends State<LogsPage> {
                     Icon(
                       Icons.receipt_long_outlined,
                       size: 40,
-                      color: YamabikoColors.greyText,
+                      color: YamabikoColors.muted(context),
                     ),
                     SizedBox(height: 12),
                     Text(
@@ -81,7 +81,7 @@ class _LogsPageState extends State<LogsPage> {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
-                        color: YamabikoColors.greyText,
+                        color: YamabikoColors.muted(context),
                       ),
                     ),
                     SizedBox(height: 10),
@@ -90,7 +90,7 @@ class _LogsPageState extends State<LogsPage> {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 12,
-                        color: YamabikoColors.greyText,
+                        color: YamabikoColors.muted(context),
                       ),
                     ),
                   ],

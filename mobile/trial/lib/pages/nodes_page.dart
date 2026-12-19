@@ -99,21 +99,21 @@ class _NodesPageState extends State<NodesPage> {
                               q.isEmpty
                                   ? '已保存节点（${s.nodes.length}）'
                                   : '已保存节点（${s.nodes.length}）· 匹配 ${shown.length}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
-                                color: YamabikoColors.greyText,
+                                color: YamabikoColors.muted(context),
                               ),
                             ),
                           ),
                           if (shown.isEmpty)
-                            const Padding(
+                            Padding(
                               padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
                               child: Text(
                                 '没有匹配的节点',
                                 style: TextStyle(
                                   fontSize: 13,
-                                  color: YamabikoColors.greyText,
+                                  color: YamabikoColors.muted(context),
                                 ),
                               ),
                             )
@@ -134,13 +134,13 @@ class _NodesPageState extends State<NodesPage> {
                                 ],
                               ),
                             ),
-                          const Padding(
+                          Padding(
                             padding: EdgeInsets.fromLTRB(22, 12, 22, 0),
                             child: Text(
                               '轻点选择节点，左滑可删除，或点击操作按钮复制分享链接与编辑参数。',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: YamabikoColors.greyText,
+                                color: YamabikoColors.muted(context),
                               ),
                             ),
                           ),
@@ -160,18 +160,25 @@ class _EmptyNodes extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
+    return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.dns_outlined, size: 44, color: YamabikoColors.greyText),
+          Icon(
+            Icons.dns_outlined,
+            size: 44,
+            color: YamabikoColors.muted(context),
+          ),
           SizedBox(height: 12),
           Text(
             '尚未添加节点',
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
           ),
           SizedBox(height: 6),
-          Text('导入链接或手动添加', style: TextStyle(color: YamabikoColors.greyText)),
+          Text(
+            '导入链接或手动添加',
+            style: TextStyle(color: YamabikoColors.muted(context)),
+          ),
         ],
       ),
     );
@@ -207,7 +214,9 @@ class _NodeRow extends StatelessWidget {
               Icon(
                 active ? Icons.check_circle : Icons.radio_button_unchecked,
                 size: 20,
-                color: active ? YamabikoColors.green : YamabikoColors.greyText,
+                color: active
+                    ? YamabikoColors.green
+                    : YamabikoColors.muted(context),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -233,10 +242,10 @@ class _NodeRow extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       n.server,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontFamily: 'monospace',
-                        color: YamabikoColors.greyText,
+                        color: YamabikoColors.muted(context),
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -245,20 +254,20 @@ class _NodeRow extends StatelessWidget {
               ),
               IconButton(
                 tooltip: '复制节点链接',
-                icon: const Icon(
+                icon: Icon(
                   Icons.copy,
                   size: 18,
-                  color: YamabikoColors.greyText,
+                  color: YamabikoColors.muted(context),
                 ),
                 onPressed: () =>
                     Clipboard.setData(ClipboardData(text: n.toLink())),
               ),
               IconButton(
                 tooltip: '编辑参数',
-                icon: const Icon(
+                icon: Icon(
                   Icons.tune,
                   size: 18,
-                  color: YamabikoColors.greyText,
+                  color: YamabikoColors.muted(context),
                 ),
                 onPressed: () {
                   Navigator.of(context).push(

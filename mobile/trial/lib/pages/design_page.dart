@@ -29,12 +29,12 @@ class DesignPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       '预览',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: YamabikoColors.greyText,
+                        color: YamabikoColors.muted(context),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -47,11 +47,11 @@ class DesignPage extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    const Text(
+                    Text(
                       '↓ 下载 1.41 GiB · ↑ 上传 223.57 MiB',
                       style: TextStyle(
                         fontSize: 12,
-                        color: YamabikoColors.greyText,
+                        color: YamabikoColors.muted(context),
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -120,9 +120,9 @@ class DesignPage extends StatelessWidget {
                       ),
                       subtitle: Text(
                         t.glass ? '毛玻璃卡片 + 光晕背景' : '纯色卡片 + 描边（参考设计风格）',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: YamabikoColors.greyText,
+                          color: YamabikoColors.muted(context),
                         ),
                       ),
                       value: t.glass,
@@ -206,9 +206,9 @@ class _Knob extends StatelessWidget {
           child: Text(
             value,
             textAlign: TextAlign.right,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
-              color: YamabikoColors.greyText,
+              color: YamabikoColors.muted(context),
             ),
           ),
         ),

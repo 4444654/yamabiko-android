@@ -72,34 +72,37 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
             ),
             leading: TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text(
+              child: Text(
                 '返回',
-                style: TextStyle(fontSize: 15, color: YamabikoColors.greyText),
+                style: TextStyle(
+                  fontSize: 15,
+                  color: YamabikoColors.muted(context),
+                ),
               ),
             ),
           ),
           body: ListView(
             padding: const EdgeInsets.only(bottom: 32),
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(22, 14, 22, 0),
                 child: Text(
                   '填一个订阅链接（返回 tsubasa:// 节点列表，可直接或 base64 包裹）。更新时替换上次订阅给的节点，手动添加的节点保留。',
                   style: TextStyle(
                     fontSize: 13,
-                    color: YamabikoColors.greyText,
+                    color: YamabikoColors.muted(context),
                     height: 1.4,
                   ),
                 ),
               ),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(22, 16, 22, 6),
                 child: Text(
                   '订阅链接',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: YamabikoColors.greyText,
+                    color: YamabikoColors.muted(context),
                   ),
                 ),
               ),
@@ -157,9 +160,9 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                     const SizedBox(height: 4),
                     Text(
                       '来自订阅的节点：${s.subNodes.length} 个（共 ${s.nodes.length} 个节点）',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
-                        color: YamabikoColors.greyText,
+                        color: YamabikoColors.muted(context),
                       ),
                     ),
                   ],

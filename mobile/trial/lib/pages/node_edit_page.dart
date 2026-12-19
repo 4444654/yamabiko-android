@@ -125,9 +125,12 @@ class _NodeEditPageState extends State<NodeEditPage> {
         ),
         leading: TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text(
+          child: Text(
             '取消',
-            style: TextStyle(fontSize: 15, color: YamabikoColors.greyText),
+            style: TextStyle(
+              fontSize: 15,
+              color: YamabikoColors.muted(context),
+            ),
           ),
         ),
         actions: [
@@ -147,14 +150,14 @@ class _NodeEditPageState extends State<NodeEditPage> {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(22, 12, 22, 6),
             child: Text(
               '基本配置',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: YamabikoColors.greyText,
+                color: YamabikoColors.muted(context),
               ),
             ),
           ),
@@ -407,16 +410,16 @@ class _NodeEditPageState extends State<NodeEditPage> {
             ),
             Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
-                color: YamabikoColors.greyText,
+                color: YamabikoColors.muted(context),
               ),
             ),
             const SizedBox(width: 4),
-            const Icon(
+            Icon(
               Icons.chevron_right,
               size: 18,
-              color: YamabikoColors.greyText,
+              color: YamabikoColors.muted(context),
             ),
           ],
         ),

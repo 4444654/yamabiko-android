@@ -124,9 +124,9 @@ class _PerAppPageState extends State<PerAppPage> {
                       : s.perAppMode == 'allow'
                       ? '只让 ${s.perApp.length} 个应用走隧道，其余直连。'
                       : '${s.perApp.length} 个应用不走隧道，其余全部走隧道。',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: YamabikoColors.greyText,
+                    color: YamabikoColors.muted(context),
                   ),
                 ),
               ),
@@ -156,10 +156,12 @@ class _PerAppPageState extends State<PerAppPage> {
                 child: _loading
                     ? const Center(child: CircularProgressIndicator())
                     : visible.isEmpty
-                    ? const Center(
+                    ? Center(
                         child: Text(
                           '没有匹配的应用',
-                          style: TextStyle(color: YamabikoColors.greyText),
+                          style: TextStyle(
+                            color: YamabikoColors.muted(context),
+                          ),
                         ),
                       )
                     : ListView.builder(
@@ -226,9 +228,9 @@ class _AppRow extends StatelessWidget {
                     ),
                     Text(
                       app.package,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
-                        color: YamabikoColors.greyText,
+                        color: YamabikoColors.muted(context),
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -238,7 +240,9 @@ class _AppRow extends StatelessWidget {
               Icon(
                 checked ? Icons.check_circle : Icons.radio_button_unchecked,
                 size: 22,
-                color: checked ? YamabikoColors.green : YamabikoColors.greyText,
+                color: checked
+                    ? YamabikoColors.green
+                    : YamabikoColors.muted(context),
               ),
             ],
           ),

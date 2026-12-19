@@ -40,12 +40,12 @@ class TrafficPage extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
+                      Text(
                         '连接一次后，这里会按小时、按域名记账。',
                         style: TextStyle(
                           fontSize: 12,
                           height: 1.45,
-                          color: YamabikoColors.greyText,
+                          color: YamabikoColors.muted(context),
                         ),
                       ),
                     ],
@@ -75,10 +75,10 @@ class _SectionLabel extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(22, 16, 22, 2),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w600,
-          color: YamabikoColors.greyText,
+          color: YamabikoColors.muted(context),
         ),
       ),
     );
@@ -97,9 +97,12 @@ class _TotalCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             '今日流量',
-            style: TextStyle(fontSize: 13, color: YamabikoColors.greyText),
+            style: TextStyle(
+              fontSize: 13,
+              color: YamabikoColors.muted(context),
+            ),
           ),
           const SizedBox(height: 4),
           Text(
@@ -113,10 +116,10 @@ class _TotalCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             '↓ ${formatBytes(t.down)}   ↑ ${formatBytes(t.up)}',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: YamabikoColors.greyText,
+              color: YamabikoColors.muted(context),
             ),
           ),
         ],
@@ -160,11 +163,11 @@ class _DistributionCard extends StatelessWidget {
                             fontWeight: FontWeight.w800,
                           ),
                         ),
-                        const Text(
+                        Text(
                           '代理',
                           style: TextStyle(
                             fontSize: 11,
-                            color: YamabikoColors.greyText,
+                            color: YamabikoColors.muted(context),
                           ),
                         ),
                       ],
@@ -185,7 +188,7 @@ class _DistributionCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
                     _Legend(
-                      color: YamabikoColors.greyText,
+                      color: YamabikoColors.muted(context),
                       label: '直连',
                       value: formatBytes(t.directTotal),
                       share: t.total == 0 ? 0 : t.directTotal / t.total,
@@ -287,9 +290,9 @@ class _IndexRow extends StatelessWidget {
       ),
       subtitle: Text(
         subtitle,
-        style: const TextStyle(fontSize: 12, color: YamabikoColors.greyText),
+        style: TextStyle(fontSize: 12, color: YamabikoColors.muted(context)),
       ),
-      trailing: const Icon(Icons.chevron_right, color: YamabikoColors.greyText),
+      trailing: Icon(Icons.chevron_right, color: YamabikoColors.muted(context)),
       onTap: onTap,
     );
   }
@@ -327,12 +330,12 @@ class _TrafficHostsPageState extends State<TrafficHostsPage> {
         return Scaffold(
           appBar: AppBar(title: const Text('域名排行')),
           body: t == null || hosts.isEmpty
-              ? const Center(
+              ? Center(
                   child: Text(
                     '今天还没有目的地记录。',
                     style: TextStyle(
                       fontSize: 13,
-                      color: YamabikoColors.greyText,
+                      color: YamabikoColors.muted(context),
                     ),
                   ),
                 )
@@ -359,13 +362,13 @@ class _TrafficHostsPageState extends State<TrafficHostsPage> {
                       ),
                     ),
                     if (shown.isEmpty)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.fromLTRB(22, 8, 22, 0),
                         child: Text(
                           '没有匹配的目的地。',
                           style: TextStyle(
                             fontSize: 12,
-                            color: YamabikoColors.greyText,
+                            color: YamabikoColors.muted(context),
                           ),
                         ),
                       )
@@ -383,13 +386,13 @@ class _TrafficHostsPageState extends State<TrafficHostsPage> {
                         ),
                       ),
                     if (hosts.length >= 200)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.fromLTRB(22, 8, 22, 0),
                         child: Text(
                           '只列流量前 200 个目的地。',
                           style: TextStyle(
                             fontSize: 12,
-                            color: YamabikoColors.greyText,
+                            color: YamabikoColors.muted(context),
                           ),
                         ),
                       ),
@@ -414,26 +417,26 @@ class TrafficAppsPage extends StatelessWidget {
         return Scaffold(
           appBar: AppBar(title: const Text('应用排行')),
           body: t == null || apps.isEmpty
-              ? const Center(
+              ? Center(
                   child: Text(
                     '今天还没有应用记录。',
                     style: TextStyle(
                       fontSize: 13,
-                      color: YamabikoColors.greyText,
+                      color: YamabikoColors.muted(context),
                     ),
                   ),
                 )
               : ListView(
                   padding: const EdgeInsets.only(bottom: 28),
                   children: [
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.fromLTRB(22, 10, 22, 0),
                       child: Text(
                         '按系统归属统计今天每个应用的流量，按流量从大到小。',
                         style: TextStyle(
                           fontSize: 12,
                           height: 1.45,
-                          color: YamabikoColors.greyText,
+                          color: YamabikoColors.muted(context),
                         ),
                       ),
                     ),
@@ -484,24 +487,24 @@ class TrafficCandidatesPage extends StatelessWidget {
           body: ListView(
             padding: const EdgeInsets.only(bottom: 28),
             children: [
-              const AppCard(
+              AppCard(
                 child: Text(
                   '正在走代理、但地址在国内段的目的地。点「设为直连」加一条精确匹配的域名规则，隧道会重连应用。',
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.45,
-                    color: YamabikoColors.greyText,
+                    color: YamabikoColors.muted(context),
                   ),
                 ),
               ),
               if (cand.isEmpty)
-                const AppCard(
+                AppCard(
                   child: Text(
                     '暂无可推荐 —— 没有走代理的国内段域名，分流规则已经把它们送进直连了。',
                     style: TextStyle(
                       fontSize: 12,
                       height: 1.45,
-                      color: YamabikoColors.greyText,
+                      color: YamabikoColors.muted(context),
                     ),
                   ),
                 )
@@ -552,11 +555,11 @@ class TrafficSavingsPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       '直连节省（近 7 天）',
                       style: TextStyle(
                         fontSize: 13,
-                        color: YamabikoColors.greyText,
+                        color: YamabikoColors.muted(context),
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -571,9 +574,9 @@ class TrafficSavingsPage extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       '今日已省 ${formatBytes(t?.directTotal ?? 0)} · 直连流量不经代理，等量省下',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: YamabikoColors.greyText,
+                        color: YamabikoColors.muted(context),
                       ),
                     ),
                   ],
@@ -597,9 +600,9 @@ class TrafficSavingsPage extends StatelessWidget {
                         for (final d in days)
                           Text(
                             d.day.length >= 5 ? d.day.substring(5) : d.day,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10,
-                              color: YamabikoColors.greyText,
+                              color: YamabikoColors.muted(context),
                             ),
                           ),
                       ],
@@ -648,9 +651,9 @@ class TrafficHoursPage extends StatelessWidget {
                         for (final h in const ['0', '6', '12', '18', '23'])
                           Text(
                             h,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10,
-                              color: YamabikoColors.greyText,
+                              color: YamabikoColors.muted(context),
                             ),
                           ),
                       ],
@@ -728,7 +731,7 @@ class _Legend extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           value,
-          style: const TextStyle(fontSize: 12, color: YamabikoColors.greyText),
+          style: TextStyle(fontSize: 12, color: YamabikoColors.muted(context)),
         ),
       ],
     );
@@ -802,9 +805,9 @@ class _HostRow extends StatelessWidget {
                     _hostSub(host),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10,
-                      color: YamabikoColors.greyText,
+                      color: YamabikoColors.muted(context),
                     ),
                   ),
                 ],
@@ -847,9 +850,9 @@ class _HostRow extends StatelessWidget {
                 ),
                 Text(
                   '${(share * 100).toStringAsFixed(1)}%',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
-                    color: YamabikoColors.greyText,
+                    color: YamabikoColors.muted(context),
                   ),
                 ),
               ],
@@ -868,10 +871,10 @@ class _HostRow extends StatelessWidget {
                 ),
                 child: Text(
                   pickLabel.isNotEmpty ? pickLabel : '设为直连',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w600,
-                    color: YamabikoColors.greyText,
+                    color: YamabikoColors.muted(context),
                   ),
                 ),
               ),
@@ -1097,9 +1100,9 @@ class _AppRow extends StatelessWidget {
                 ),
                 Text(
                   '${(share * 100).toStringAsFixed(1)}%',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
-                    color: YamabikoColors.greyText,
+                    color: YamabikoColors.muted(context),
                   ),
                 ),
               ],

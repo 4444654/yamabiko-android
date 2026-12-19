@@ -103,9 +103,12 @@ class _ImportNodePageState extends State<ImportNodePage> {
         ),
         leading: TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text(
+          child: Text(
             '取消',
-            style: TextStyle(fontSize: 15, color: YamabikoColors.greyText),
+            style: TextStyle(
+              fontSize: 15,
+              color: YamabikoColors.muted(context),
+            ),
           ),
         ),
         actions: [
@@ -118,7 +121,7 @@ class _ImportNodePageState extends State<ImportNodePage> {
                 fontWeight: FontWeight.w700,
                 color: canImport
                     ? YamabikoColors.green
-                    : YamabikoColors.greyText,
+                    : YamabikoColors.muted(context),
               ),
             ),
           ),
@@ -127,13 +130,13 @@ class _ImportNodePageState extends State<ImportNodePage> {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(22, 14, 22, 0),
             child: Text(
               '粘贴服务端分享的 tsubasa:// 链接，或手动填写服务器地址与密钥。',
               style: TextStyle(
                 fontSize: 13,
-                color: YamabikoColors.greyText,
+                color: YamabikoColors.muted(context),
                 height: 1.4,
               ),
             ),
@@ -142,13 +145,13 @@ class _ImportNodePageState extends State<ImportNodePage> {
             padding: const EdgeInsets.fromLTRB(22, 12, 12, 6),
             child: Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     '节点链接',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: YamabikoColors.greyText,
+                      color: YamabikoColors.muted(context),
                     ),
                   ),
                 ),
@@ -185,23 +188,23 @@ class _ImportNodePageState extends State<ImportNodePage> {
                 ),
                 Text(
                   '支持 tsubasa://密钥@主机:端口?obfs=quic&hop=15000-15999&sni=域名#名称',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: YamabikoColors.greyText,
+                    color: YamabikoColors.muted(context),
                     height: 1.4,
                   ),
                 ),
               ],
             ),
           ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(22, 16, 22, 6),
             child: Text(
               '备注名称（可选）',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: YamabikoColors.greyText,
+                color: YamabikoColors.muted(context),
               ),
             ),
           ),

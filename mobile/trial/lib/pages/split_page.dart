@@ -78,11 +78,11 @@ String nameReasonLabel(String verdict, String by) {
   return '规则 $by';
 }
 
-Color _verdictColor(String verdict) => switch (verdict) {
+Color _verdictColor(BuildContext context, String verdict) => switch (verdict) {
   'direct' || 'domestic' => YamabikoColors.green,
   'proxy' || 'foreign' => YamabikoColors.orange,
   'block' => YamabikoColors.red,
-  _ => YamabikoColors.greyText,
+  _ => YamabikoColors.muted(context),
 };
 
 class _NamesView extends StatefulWidget {
@@ -297,9 +297,9 @@ class _NamesViewState extends State<_NamesView> {
                           _tryResult.isEmpty
                               ? '看这个域名会走哪条路、为什么（不动网络）'
                               : _tryResult,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: YamabikoColors.greyText,
+                            color: YamabikoColors.muted(context),
                           ),
                         ),
                       ),
@@ -319,10 +319,10 @@ class _NamesViewState extends State<_NamesView> {
                   Expanded(
                     child: Text(
                       '域名规则（${s.nameRules.length}）',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: YamabikoColors.greyText,
+                        color: YamabikoColors.muted(context),
                       ),
                     ),
                   ),
@@ -334,13 +334,13 @@ class _NamesViewState extends State<_NamesView> {
               ),
             ),
             if (s.nameRules.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(22, 2, 22, 0),
                 child: Text(
                   '还没有规则：每个域名交给探测决定（国内直连 / 国外走隧道）。加一条规则可以固定某个域名的走向。',
                   style: TextStyle(
                     fontSize: 12,
-                    color: YamabikoColors.greyText,
+                    color: YamabikoColors.muted(context),
                     height: 1.4,
                   ),
                 ),
@@ -381,15 +381,18 @@ class _NamesViewState extends State<_NamesView> {
                               : '通道 ${s.nameRules[i].verdict}',
                           style: TextStyle(
                             fontSize: 12,
-                            color: _verdictColor(s.nameRules[i].verdict),
+                            color: _verdictColor(
+                              context,
+                              s.nameRules[i].verdict,
+                            ),
                           ),
                         ),
                         trailing: IconButton(
                           tooltip: '删除',
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.close,
                             size: 18,
-                            color: YamabikoColors.greyText,
+                            color: YamabikoColors.muted(context),
                           ),
                           onPressed: () => _removeRule(i),
                         ),
@@ -402,32 +405,32 @@ class _NamesViewState extends State<_NamesView> {
               padding: const EdgeInsets.fromLTRB(22, 14, 22, 4),
               child: Text(
                 '最近判定',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: YamabikoColors.greyText,
+                  color: YamabikoColors.muted(context),
                 ),
               ),
             ),
             if (rep == null)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(22, 2, 22, 0),
                 child: Text(
                   '连接后这里显示最近被问到的域名与它们的走向。',
                   style: TextStyle(
                     fontSize: 12,
-                    color: YamabikoColors.greyText,
+                    color: YamabikoColors.muted(context),
                   ),
                 ),
               )
             else if (rep.recent.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(22, 2, 22, 0),
                 child: Text(
                   '还没有域名被问过。',
                   style: TextStyle(
                     fontSize: 12,
-                    color: YamabikoColors.greyText,
+                    color: YamabikoColors.muted(context),
                   ),
                 ),
               )
@@ -447,7 +450,7 @@ class _NamesViewState extends State<_NamesView> {
                               height: 6,
                               margin: const EdgeInsets.only(top: 5),
                               decoration: BoxDecoration(
-                                color: _verdictColor(d.verdict),
+                                color: _verdictColor(context, d.verdict),
                                 shape: BoxShape.circle,
                               ),
                             ),
@@ -472,9 +475,9 @@ class _NamesViewState extends State<_NamesView> {
                                       if (d.lane.isNotEmpty) '通道 ${d.lane}',
                                       if (d.count > 1) '×${d.count}',
                                     ].join(' · '),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 11,
-                                      color: YamabikoColors.greyText,
+                                      color: YamabikoColors.muted(context),
                                     ),
                                   ),
                                 ],
@@ -509,7 +512,7 @@ class _Num extends StatelessWidget {
         ),
         Text(
           label,
-          style: const TextStyle(fontSize: 11, color: YamabikoColors.greyText),
+          style: TextStyle(fontSize: 11, color: YamabikoColors.muted(context)),
         ),
       ],
     );
@@ -674,13 +677,13 @@ class _LanesView extends StatelessWidget {
         return ListView(
           padding: const EdgeInsets.only(bottom: 28),
           children: [
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(22, 2, 22, 8),
               child: Text(
                 '通道（lanes）给一部分域名指定单独出口：规则走到某条通道时，它那条路走通道设定的节点，其余照旧走当前节点。开着通道时不启用端口跳跃。',
                 style: TextStyle(
                   fontSize: 12,
-                  color: YamabikoColors.greyText,
+                  color: YamabikoColors.muted(context),
                   height: 1.45,
                 ),
               ),
@@ -692,10 +695,10 @@ class _LanesView extends StatelessWidget {
                   Expanded(
                     child: Text(
                       '通道（${names.length}）',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: YamabikoColors.greyText,
+                        color: YamabikoColors.muted(context),
                       ),
                     ),
                   ),
@@ -707,13 +710,13 @@ class _LanesView extends StatelessWidget {
               ),
             ),
             if (names.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(22, 2, 22, 0),
                 child: Text(
                   '还没有通道。',
                   style: TextStyle(
                     fontSize: 12,
-                    color: YamabikoColors.greyText,
+                    color: YamabikoColors.muted(context),
                   ),
                 ),
               )
@@ -789,10 +792,10 @@ class _LaneRow extends StatelessWidget {
             style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
           ),
           const SizedBox(width: 8),
-          const Icon(
+          Icon(
             Icons.arrow_forward,
             size: 14,
-            color: YamabikoColors.greyText,
+            color: YamabikoColors.muted(context),
           ),
           const SizedBox(width: 6),
           Expanded(
@@ -810,12 +813,12 @@ class _LaneRow extends StatelessWidget {
           fontSize: 12,
           color: l != null && l.problem.isNotEmpty
               ? YamabikoColors.red
-              : YamabikoColors.greyText,
+              : YamabikoColors.muted(context),
         ),
       ),
       trailing: IconButton(
         tooltip: '删除通道',
-        icon: const Icon(Icons.close, size: 18, color: YamabikoColors.greyText),
+        icon: Icon(Icons.close, size: 18, color: YamabikoColors.muted(context)),
         onPressed: onDelete,
       ),
     );
@@ -877,13 +880,13 @@ class _ConnectionsViewState extends State<_ConnectionsView> {
           padding: const EdgeInsets.only(bottom: 28),
           children: [
             if (!s.isConnected)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(22, 2, 22, 0),
                 child: Text(
                   '连接后这里显示实时连接：哪个应用、到什么地址、走隧道还是直连、用了多少。',
                   style: TextStyle(
                     fontSize: 12,
-                    color: YamabikoColors.greyText,
+                    color: YamabikoColors.muted(context),
                     height: 1.45,
                   ),
                 ),
@@ -912,9 +915,9 @@ class _ConnectionsViewState extends State<_ConnectionsView> {
                   padding: const EdgeInsets.fromLTRB(22, 8, 22, 0),
                   child: Text(
                     s.flows.isEmpty ? '还没有可见的连接。' : '没有匹配的连接。',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: YamabikoColors.greyText,
+                      color: YamabikoColors.muted(context),
                     ),
                   ),
                 )
@@ -956,10 +959,10 @@ class _FlowRow extends StatelessWidget {
             width: 34,
             child: Text(
               flow.proto.toUpperCase(),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 10,
                 fontWeight: FontWeight.w700,
-                color: YamabikoColors.greyText,
+                color: YamabikoColors.muted(context),
               ),
             ),
           ),
@@ -985,9 +988,9 @@ class _FlowRow extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   dst,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
-                    color: YamabikoColors.greyText,
+                    color: YamabikoColors.muted(context),
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -1000,16 +1003,16 @@ class _FlowRow extends StatelessWidget {
             children: [
               Text(
                 '↓ ${_ConnectionsViewState._bytes(flow.down)}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
-                  color: YamabikoColors.greyText,
+                  color: YamabikoColors.muted(context),
                 ),
               ),
               Text(
                 '↑ ${_ConnectionsViewState._bytes(flow.up)}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
-                  color: YamabikoColors.greyText,
+                  color: YamabikoColors.muted(context),
                 ),
               ),
             ],

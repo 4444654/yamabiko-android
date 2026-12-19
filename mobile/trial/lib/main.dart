@@ -15,6 +15,7 @@ import 'pages/run_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/traffic_page.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -105,6 +106,20 @@ ThemeData _theme(Brightness b) {
       labelMedium: tnum(t.labelMedium),
       labelSmall: tnum(t.labelSmall),
     ),
+    // The nav bar's selected icon sits on `greenSoft` (a light tint in every
+    // palette): the M3 defaults pick a light on-secondary-container colour in
+    // the dark theme and the icon vanishes. The accent itself reads on the
+    // tint in both themes; unselected icons use the muted grey.
+    navigationBarTheme: NavigationBarThemeData(
+      indicatorColor: YamabikoColors.greenSoft,
+      iconTheme: WidgetStateProperty.resolveWith(
+        (states) => IconThemeData(
+          color: states.contains(WidgetState.selected)
+              ? YamabikoColors.green
+              : (dark ? YamabikoColors.mutedDark : YamabikoColors.mutedLight),
+        ),
+      ),
+    ),
   );
 }
 
@@ -126,10 +141,10 @@ class _MainShellState extends State<MainShell> {
         child: IndexedStack(
           index: _index,
           children: const [
-            RunPage(),
-            TrafficPage(),
-            NodesPage(),
-            SettingsPage(),
+            ContentWidth(child: RunPage()),
+            ContentWidth(child: TrafficPage()),
+            ContentWidth(child: NodesPage()),
+            ContentWidth(child: SettingsPage()),
           ],
         ),
       ),
@@ -147,41 +162,47 @@ class _MainShellState extends State<MainShell> {
                 ),
               ),
             ),
-            child: NavigationBar(
-              selectedIndex: _index,
-              onDestinationSelected: (i) {
-                HapticFeedback.selectionClick();
-                setState(() => _index = i);
-              },
-              height: 62,
-              elevation: 0,
-              backgroundColor: dark
-                  ? const Color(0x99202020)
-                  : const Color(0x99FFFFFF),
-              indicatorColor: YamabikoColors.greenSoft,
-              surfaceTintColor: Colors.transparent,
-              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.speed_outlined),
-                  selectedIcon: Icon(Icons.speed),
-                  label: '运行',
+            child: Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
+                child: NavigationBar(
+                  selectedIndex: _index,
+                  onDestinationSelected: (i) {
+                    HapticFeedback.selectionClick();
+                    setState(() => _index = i);
+                  },
+                  height: 62,
+                  elevation: 0,
+                  backgroundColor: dark
+                      ? const Color(0x99202020)
+                      : const Color(0x99FFFFFF),
+                  indicatorColor: YamabikoColors.greenSoft,
+                  surfaceTintColor: Colors.transparent,
+                  labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                  destinations: const [
+                    NavigationDestination(
+                      icon: Icon(Icons.speed_outlined),
+                      selectedIcon: Icon(Icons.speed),
+                      label: '运行',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.show_chart),
+                      label: '流量',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.hub_outlined),
+                      selectedIcon: Icon(Icons.hub),
+                      label: '节点',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.settings_outlined),
+                      selectedIcon: Icon(Icons.settings),
+                      label: '设置',
+                    ),
+                  ],
                 ),
-                NavigationDestination(
-                  icon: Icon(Icons.show_chart),
-                  label: '流量',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.hub_outlined),
-                  selectedIcon: Icon(Icons.hub),
-                  label: '节点',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.settings_outlined),
-                  selectedIcon: Icon(Icons.settings),
-                  label: '设置',
-                ),
-              ],
+              ),
             ),
           ),
         ),

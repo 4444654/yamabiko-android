@@ -8,6 +8,28 @@ import 'glass.dart';
 import 'models.dart';
 import 'theme.dart';
 
+/// The widest a page's content is allowed to grow. On a tablet or in
+/// landscape a 1600pt-wide card reads badly: the content is held to this
+/// measure and centred, while the backdrop and the bottom bar keep running
+/// edge to edge.
+const double kContentMaxWidth = 720;
+
+/// Centres [child] and caps it at [kContentMaxWidth].
+class ContentWidth extends StatelessWidget {
+  final Widget child;
+  const ContentWidth({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
+        child: child,
+      ),
+    );
+  }
+}
+
 /// A page's big title with an optional trailing widget (e.g. the moon).
 class PageHeader extends StatelessWidget {
   final String title;
@@ -88,7 +110,7 @@ class SectionHeader extends StatelessWidget {
             trailing,
             style: TextStyle(
               fontSize: 13,
-              color: trailingColor ?? YamabikoColors.greyText,
+              color: trailingColor ?? YamabikoColors.muted(context),
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -119,7 +141,7 @@ class FeatureTag extends StatelessWidget {
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w600,
-          color: green ? YamabikoColors.green : YamabikoColors.greyText,
+          color: green ? YamabikoColors.green : YamabikoColors.muted(context),
         ),
       ),
     );
@@ -156,9 +178,9 @@ class MetricTile extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
-              color: YamabikoColors.greyText,
+              color: YamabikoColors.muted(context),
             ),
           ),
           const SizedBox(height: 4),
@@ -179,9 +201,9 @@ class MetricTile extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               sub,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
-                color: YamabikoColors.greyText,
+                color: YamabikoColors.muted(context),
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -261,7 +283,7 @@ class SegmentedControl<T> extends StatelessWidget {
                                       : FontWeight.w500,
                                   color: values[i] == value
                                       ? (dark ? Colors.white : Colors.black)
-                                      : YamabikoColors.greyText,
+                                      : YamabikoColors.muted(context),
                                 ),
                               ),
                             ),
@@ -347,9 +369,9 @@ class SpeedChart extends StatelessWidget {
       child: history.length < 2
           ? Text(
               connected ? '正在采样实时吞吐…' : '连接后绘制实时吞吐曲线',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
-                color: YamabikoColors.greyText,
+                color: YamabikoColors.muted(context),
               ),
             )
           : CustomPaint(
@@ -357,8 +379,8 @@ class SpeedChart extends StatelessWidget {
               painter: _ChartPainter(
                 history,
                 YamabikoColors.green,
-                YamabikoColors.greyText,
-                YamabikoColors.greyText,
+                YamabikoColors.muted(context),
+                YamabikoColors.muted(context),
               ),
             ),
     );
