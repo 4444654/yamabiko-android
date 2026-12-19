@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../geo.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../update_ui.dart';
@@ -26,7 +27,7 @@ class _RunPageState extends State<RunPage> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return LiveBuilder(
       listenable: AppState.instance,
       builder: (context, _) {
         final s = AppState.instance;
@@ -250,7 +251,7 @@ class _StatusCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
-                  _countryCode(node.name),
+                  nodeFlag(node.name),
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
@@ -309,7 +310,13 @@ class _StatusCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              Expanded(child: _kv(context, '节点', node.name)),
+              Expanded(
+                child: _kv(
+                  context,
+                  '节点',
+                  '${nodeFlag(node.name)} ${node.name}',
+                ),
+              ),
             ],
           ),
         ],
@@ -434,16 +441,6 @@ String _hostOf(String server) {
   return i > 0 ? server.substring(0, i) : server;
 }
 
-/// The two-letter badge on the status card: the leading region code of the
-/// node's name (「NL-Example」 → NL), else the name's first two letters.
-String _countryCode(String name) {
-  final m = RegExp(r'^([A-Za-z]{2,3})(?:$|[-\s_])').firstMatch(name.trim());
-  if (m != null) return m.group(1)!.toUpperCase();
-  final letters = name.replaceAll(RegExp(r'[^A-Za-z]'), '');
-  if (letters.length >= 2) return letters.substring(0, 2).toUpperCase();
-  return 'YB';
-}
-
 String _qualityOf(double rttMs) {
   if (rttMs <= 80) return '优秀';
   if (rttMs <= 150) return '良好';
@@ -535,7 +532,7 @@ class _ConfigCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            node.name,
+            '${nodeFlag(node.name)} ${node.name}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),

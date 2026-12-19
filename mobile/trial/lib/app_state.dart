@@ -53,6 +53,61 @@ class AppState extends ChangeNotifier {
   String palette = 'nozomi';
   bool ipLookup = true; // name the network behind addresses without a DNS name
 
+  // ---- 节点测速 (latency, ms, per node server) ----
+  // Missing = not probed yet; null = the probe got no answer.
+  final Map<String, int?> latency = {};
+  final Set<String> _probing = {};
+
+  /// Probes every saved node in parallel; results land in [latency].
+  Future<void> probeLatencies() async {
+    await Future.wait([for (final n in nodes) _probeLatency(n.server)]);
+  }
+
+  Future<void> _probeLatency(String server) async {
+    if (server.isEmpty || _probing.contains(server)) return;
+    _probing.add(server);
+    final ms = await _rttMs(server);
+    _probing.remove(server);
+    if (latency[server] != ms) {
+      latency[server] = ms;
+      notifyListeners();
+    }
+  }
+
+  /// TCP connect time to the node's host. The tunnel port is UDP only: a
+  /// refused reset connect still costs one round trip — but on many paths
+  /// that answer is filtered away, so sshd's port (same host, one round
+  /// trip) is asked first and the tunnel port stands in when there is none.
+  static Future<int?> _rttMs(String server) async {
+    final i = server.lastIndexOf(':');
+    final host = i > 0 ? server.substring(0, i) : server;
+    final port = i > 0 ? int.tryParse(server.substring(i + 1)) ?? 15300 : 15300;
+    final ssh = await _connectMs(host, 22);
+    if (ssh != null) return ssh;
+    return _connectMs(host, port);
+  }
+
+  static Future<int?> _connectMs(String host, int port) async {
+    final sw = Stopwatch()..start();
+    try {
+      final sock = await Socket.connect(
+        host,
+        port,
+        timeout: const Duration(seconds: 3),
+      );
+      sock.destroy();
+      return sw.elapsedMilliseconds;
+    } on SocketException catch (e) {
+      final m = e.message.toLowerCase();
+      if (m.contains('refused') || m.contains('reset')) {
+        return sw.elapsedMilliseconds;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   // ---- per-app routing ----
   String perAppMode = 'off'; // off | allow | block
   List<String> perApp = []; // package names (used by allow / block)

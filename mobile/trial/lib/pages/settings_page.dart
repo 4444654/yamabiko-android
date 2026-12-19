@@ -49,7 +49,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return LiveBuilder(
       listenable: AppState.instance,
       builder: (context, _) {
         final s = AppState.instance;

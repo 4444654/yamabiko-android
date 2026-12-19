@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../geo.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'import_page.dart';
@@ -19,10 +20,28 @@ class NodesPage extends StatefulWidget {
 
 class _NodesPageState extends State<NodesPage> {
   String _query = '';
+  bool _seen = false;
+
+  // Probe every node's latency each time the tab comes on screen: the shell
+  // turns TickerMode off for hidden tabs, so this fires again on the next
+  // visit and the numbers stay fresh.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final active = TickerMode.of(context);
+    if (active && !_seen) {
+      _seen = true;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => AppState.instance.probeLatencies(),
+      );
+    } else if (!active) {
+      _seen = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return LiveBuilder(
       listenable: AppState.instance,
       builder: (context, _) {
         final s = AppState.instance;
@@ -90,61 +109,67 @@ class _NodesPageState extends State<NodesPage> {
               Expanded(
                 child: s.nodes.isEmpty
                     ? const _EmptyNodes()
-                    : ListView(
-                        padding: const EdgeInsets.only(bottom: 24),
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(22, 4, 22, 6),
-                            child: Text(
-                              q.isEmpty
-                                  ? '已保存节点（${s.nodes.length}）'
-                                  : '已保存节点（${s.nodes.length}）· 匹配 ${shown.length}',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: YamabikoColors.muted(context),
-                              ),
-                            ),
-                          ),
-                          if (shown.isEmpty)
+                    : RefreshIndicator(
+                        onRefresh: () => AppState.instance.probeLatencies(),
+                        child: ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.only(bottom: 24),
+                          children: [
                             Padding(
-                              padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
+                              padding: const EdgeInsets.fromLTRB(22, 4, 22, 6),
                               child: Text(
-                                '没有匹配的节点',
+                                q.isEmpty
+                                    ? '已保存节点（${s.nodes.length}）'
+                                    : '已保存节点（${s.nodes.length}）· 匹配 ${shown.length}',
                                 style: TextStyle(
                                   fontSize: 13,
+                                  fontWeight: FontWeight.w600,
                                   color: YamabikoColors.muted(context),
                                 ),
                               ),
-                            )
-                          else
-                            AppCard(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              child: Column(
-                                children: [
-                                  for (var k = 0; k < shown.length; k++) ...[
-                                    if (k > 0)
-                                      const Divider(
-                                        height: 1,
-                                        indent: 16,
-                                        endIndent: 16,
-                                      ),
-                                    _NodeRow(s: s, index: shown[k]),
+                            ),
+                            if (shown.isEmpty)
+                              Padding(
+                                padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
+                                child: Text(
+                                  '没有匹配的节点',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: YamabikoColors.muted(context),
+                                  ),
+                                ),
+                              )
+                            else
+                              AppCard(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 4,
+                                ),
+                                child: Column(
+                                  children: [
+                                    for (var k = 0; k < shown.length; k++) ...[
+                                      if (k > 0)
+                                        const Divider(
+                                          height: 1,
+                                          indent: 16,
+                                          endIndent: 16,
+                                        ),
+                                      _NodeRow(s: s, index: shown[k]),
+                                    ],
                                   ],
-                                ],
+                                ),
+                              ),
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(22, 12, 22, 0),
+                              child: Text(
+                                '轻点选择节点，左滑可删除，或点击操作按钮复制分享链接与编辑参数。',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: YamabikoColors.muted(context),
+                                ),
                               ),
                             ),
-                          Padding(
-                            padding: EdgeInsets.fromLTRB(22, 12, 22, 0),
-                            child: Text(
-                              '轻点选择节点，左滑可删除，或点击操作按钮复制分享链接与编辑参数。',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: YamabikoColors.muted(context),
-                              ),
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
               ),
             ],
@@ -197,6 +222,8 @@ class _NodeRow extends StatelessWidget {
     final tag = n.look.isNotEmpty
         ? 'Chrome'
         : (n.obfsPrefix == 'tls' ? 'TLS' : 'QUIC');
+    final flag = nodeFlag(n.name);
+    final latency = s.latency[n.server];
     return Dismissible(
       key: ValueKey('node-$index-${n.server}-${n.name}'),
       direction: DismissDirection.endToStart,
@@ -229,7 +256,7 @@ class _NodeRow extends StatelessWidget {
                       children: [
                         Flexible(
                           child: Text(
-                            n.name,
+                            '$flag ${n.name}',
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w600,
@@ -242,14 +269,24 @@ class _NodeRow extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 3),
-                    Text(
-                      n.server,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontFamily: 'monospace',
-                        color: YamabikoColors.muted(context),
-                      ),
-                      overflow: TextOverflow.ellipsis,
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            n.server,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontFamily: 'monospace',
+                              color: YamabikoColors.muted(context),
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (s.latency.containsKey(n.server)) ...[
+                          const SizedBox(width: 8),
+                          _LatencyChip(ms: latency),
+                        ],
+                      ],
                     ),
                   ],
                 ),
@@ -283,6 +320,31 @@ class _NodeRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The round trip to a node, from [AppState.latency]: green under 120 ms,
+/// orange under 300, red beyond.
+class _LatencyChip extends StatelessWidget {
+  final int? ms;
+  const _LatencyChip({required this.ms});
+
+  @override
+  Widget build(BuildContext context) {
+    final ms = this.ms;
+    if (ms == null) {
+      return Text(
+        '超时',
+        style: TextStyle(fontSize: 12, color: YamabikoColors.muted(context)),
+      );
+    }
+    final color = ms < 120
+        ? YamabikoColors.green
+        : (ms < 300 ? YamabikoColors.orange : YamabikoColors.red);
+    return Text(
+      '$ms ms',
+      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color),
     );
   }
 }

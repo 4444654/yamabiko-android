@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../theme.dart';
+import '../widgets.dart';
 
 class LogsPage extends StatefulWidget {
   const LogsPage({super.key});
@@ -51,7 +52,7 @@ class _LogsPageState extends State<LogsPage> {
           ),
         ],
       ),
-      body: ListenableBuilder(
+      body: LiveBuilder(
         listenable: AppState.instance,
         builder: (context, _) {
           final logs = s.logBuf;

@@ -1,22 +1,22 @@
 {
-  "version": "2.9.1",
-  "notes": "2.9.1: 检查更新改为先问 GitHub Releases（assets 里带 sha256），dl 清单做兜底",
-  "publishedAt": "2026-12-19T14:59:07Z",
+  "version": "2.9.2",
+  "notes": "2.9.2: 流畅度优化（主题/隐藏页不再随 2 秒统计刷新重建），节点列表加国旗与延迟测速（下拉刷新可重测）",
+  "publishedAt": "2026-12-19T15:36:53Z",
   "apks": {
     "arm64-v8a": {
-      "url": "https://dl.1122275.xyz/yamabiko-android-arm64-v8a-2.9.1.apk",
+      "url": "https://dl.1122275.xyz/yamabiko-android-arm64-v8a-2.9.2.apk",
       "size": 32073587,
-      "sha256": "9d3f3c08deaa392f070460c4dffc6cbc2dabcbf5093168d67ce6aa21ac921d76"
+      "sha256": "b3ee2a4dbd71abed2549da2952de1fb723771f70d1466cd9100ff5a057b9e246"
     },
     "armeabi-v7a": {
-      "url": "https://dl.1122275.xyz/yamabiko-android-armeabi-v7a-2.9.1.apk",
-      "size": 29447101,
-      "sha256": "e66fd816c7a57a07affb1cec4d25d0908b84e66bcb4feee76723814e656dece1"
+      "url": "https://dl.1122275.xyz/yamabiko-android-armeabi-v7a-2.9.2.apk",
+      "size": 29512637,
+      "sha256": "d689ee8cf6571ebafbeeaf68c005ffb9a5df550d5ae5d18eb99c5b1bfb61144e"
     },
     "x86_64": {
-      "url": "https://dl.1122275.xyz/yamabiko-android-x86_64-2.9.1.apk",
+      "url": "https://dl.1122275.xyz/yamabiko-android-x86_64-2.9.2.apk",
       "size": 34318916,
-      "sha256": "2716aae21789d9356b8b3cbf8a4fe5f56ff0618fbcf2224a91dfa8b1bf80c4ec"
+      "sha256": "e8ee0cd772c398cd4e04df2227b75ce66f86ffdbabce079c225a422b59c7d262"
     }
   }
 }

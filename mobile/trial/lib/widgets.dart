@@ -298,7 +298,7 @@ class SplitControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return LiveBuilder(
       listenable: AppState.instance,
       builder: (context, _) {
         final s = AppState.instance;
@@ -519,4 +519,68 @@ String formatCount(int n) {
 String formatRate(double kbps) {
   if (kbps >= 1000) return '${(kbps / 1000).toStringAsFixed(1)} Mbps';
   return '${kbps.round()} Kbps';
+}
+
+/// Like [ListenableBuilder], but it stays quiet while its tab is off stage.
+///
+/// The shell keeps all four pages of the IndexedStack alive and disables
+/// [TickerMode] for the hidden ones. A tick that lands while the page is
+/// hidden only marks the builder stale; the page catches up when it is
+/// shown again. Before this, a two-second stats tick rebuilt every page of
+/// the app and the UI felt choppy.
+class LiveBuilder extends StatefulWidget {
+  final Listenable listenable;
+  final Widget Function(BuildContext context, Widget? child) builder;
+  final Widget? child;
+
+  const LiveBuilder({
+    super.key,
+    required this.listenable,
+    required this.builder,
+    this.child,
+  });
+
+  @override
+  State<LiveBuilder> createState() => _LiveBuilderState();
+}
+
+class _LiveBuilderState extends State<LiveBuilder> {
+  bool _active = true;
+
+  void _onNotify() {
+    if (!mounted || !_active) return;
+    setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.listenable.addListener(_onNotify);
+  }
+
+  @override
+  void didUpdateWidget(LiveBuilder old) {
+    super.didUpdateWidget(old);
+    if (old.listenable != widget.listenable) {
+      old.listenable.removeListener(_onNotify);
+      widget.listenable.addListener(_onNotify);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // TickerMode flips when the tab is shown again, and this widget is
+    // rebuilt along with the page right after: that is the catch-up.
+    _active = TickerMode.of(context);
+  }
+
+  @override
+  void dispose() {
+    widget.listenable.removeListener(_onNotify);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, widget.child);
 }

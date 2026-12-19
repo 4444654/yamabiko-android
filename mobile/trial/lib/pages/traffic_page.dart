@@ -17,7 +17,7 @@ class TrafficPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return LiveBuilder(
       listenable: AppState.instance,
       builder: (context, _) {
         final t = AppState.instance.traffic;
@@ -312,7 +312,7 @@ class _TrafficHostsPageState extends State<TrafficHostsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return LiveBuilder(
       listenable: AppState.instance,
       builder: (context, _) {
         final t = AppState.instance.traffic;
@@ -409,7 +409,7 @@ class TrafficAppsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return LiveBuilder(
       listenable: AppState.instance,
       builder: (context, _) {
         final t = AppState.instance.traffic;
@@ -477,7 +477,7 @@ class TrafficCandidatesPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return LiveBuilder(
       listenable: AppState.instance,
       builder: (context, _) {
         final t = AppState.instance.traffic;
@@ -537,7 +537,7 @@ class TrafficSavingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return LiveBuilder(
       listenable: AppState.instance,
       builder: (context, _) {
         final t = AppState.instance.traffic;
@@ -623,7 +623,7 @@ class TrafficHoursPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return LiveBuilder(
       listenable: AppState.instance,
       builder: (context, _) {
         final t = AppState.instance.traffic;

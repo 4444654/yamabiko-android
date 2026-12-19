@@ -29,44 +29,79 @@ Future<void> main() async {
   AppState.instance.load();
 }
 
-class YamabikoApp extends StatelessWidget {
+class YamabikoApp extends StatefulWidget {
   const YamabikoApp({super.key});
 
   @override
+  State<YamabikoApp> createState() => _YamabikoAppState();
+}
+
+class _YamabikoAppState extends State<YamabikoApp> {
+  late String _themeMode = AppState.instance.themeMode;
+  late String _palette = AppState.instance.palette;
+  ThemeData? _light;
+  ThemeData? _dark;
+
+  @override
+  void initState() {
+    super.initState();
+    AppState.instance.addListener(_onAppState);
+  }
+
+  @override
+  void dispose() {
+    AppState.instance.removeListener(_onAppState);
+    super.dispose();
+  }
+
+  // Only a change of theme or palette rebuilds MaterialApp. AppState ticks
+  // twice a second while connected; rebuilding the whole app for every tick
+  // was what made the screens stutter.
+  void _onAppState() {
+    final s = AppState.instance;
+    if (s.themeMode == _themeMode && s.palette == _palette) return;
+    setState(() {
+      _themeMode = s.themeMode;
+      _palette = s.palette;
+      _light = null;
+      _dark = null;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    YamabikoColors.usePalette(_palette);
+    final light = _light ??= _theme(Brightness.light);
+    final dark = _dark ??= _theme(Brightness.dark);
+    final mode = switch (_themeMode) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    };
     return ListenableBuilder(
-      listenable: Listenable.merge([AppState.instance, Design.instance]),
-      builder: (context, _) {
-        final s = AppState.instance;
-        YamabikoColors.usePalette(s.palette);
-        final mode = switch (s.themeMode) {
-          'light' => ThemeMode.light,
-          'dark' => ThemeMode.dark,
-          _ => ThemeMode.system,
-        };
-        return MaterialApp(
-          title: 'Yamabiko',
-          debugShowCheckedModeBanner: false,
-          theme: _theme(Brightness.light),
-          darkTheme: _theme(Brightness.dark),
-          themeMode: mode,
-          locale: const Locale('zh'),
-          supportedLocales: const [Locale('zh'), Locale('en')],
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          // 设计参数 → 字号: one textScaler for every text in the app.
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              textScaler: TextScaler.linear(Design.instance.tokens.typeSize),
-            ),
-            child: child!,
+      listenable: Design.instance,
+      builder: (context, _) => MaterialApp(
+        title: 'Yamabiko',
+        debugShowCheckedModeBanner: false,
+        theme: light,
+        darkTheme: dark,
+        themeMode: mode,
+        locale: const Locale('zh'),
+        supportedLocales: const [Locale('zh'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        // 设计参数 → 字号: one textScaler for every text in the app.
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(Design.instance.tokens.typeSize),
           ),
-          home: const MainShell(),
-        );
-      },
+          child: child!,
+        ),
+        home: const MainShell(),
+      ),
     );
   }
 }
@@ -133,6 +168,16 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _index = 0;
 
+  // The pages of the IndexedStack all stay alive; TickerMode tells the
+  // hidden ones they are off stage. LiveBuilder reads it, so a stats tick
+  // rebuilds only the page on screen.
+  static const List<Widget> _tabs = [
+    ContentWidth(child: RunPage()),
+    ContentWidth(child: TrafficPage()),
+    ContentWidth(child: NodesPage()),
+    ContentWidth(child: SettingsPage()),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
@@ -140,11 +185,9 @@ class _MainShellState extends State<MainShell> {
       body: GlassBackdrop(
         child: IndexedStack(
           index: _index,
-          children: const [
-            ContentWidth(child: RunPage()),
-            ContentWidth(child: TrafficPage()),
-            ContentWidth(child: NodesPage()),
-            ContentWidth(child: SettingsPage()),
+          children: [
+            for (var i = 0; i < _tabs.length; i++)
+              TickerMode(enabled: i == _index, child: _tabs[i]),
           ],
         ),
       ),

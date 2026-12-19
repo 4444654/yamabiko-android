@@ -77,7 +77,7 @@ class _PerAppPageState extends State<PerAppPage> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return LiveBuilder(
       listenable: AppState.instance,
       builder: (context, _) {
         final s = AppState.instance;
