@@ -100,7 +100,8 @@ func checkTargets(d *conf.Doc) (targets []subscribe.Node, valid []bool, err erro
 			Transport:  d.Str("transport", yamabikoTransportUDP),
 			Obfs:       d.Bool("obfs.enabled", false),
 			ObfsPrefix: d.Str("obfs.prefix", "none"),
-			SNI:        d.Str("tcp-sni", ""),
+			SNI:        exitSNI(d),
+			Look:       configLook(d),
 		})
 		valid = append(valid, ok && name != "" && addr != "")
 	}
@@ -471,7 +472,13 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 				http.Error(w, "read existing config: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
-			pw := existing.Str("password", "") // the form never carries the secret
+			pw := existing.Str("password", "")
+			if f.Password != "" {
+				pw = f.Password
+			}
+			if f.NodeSpecs != nil {
+				f.Nodes = nodeLinks(*f.NodeSpecs, existing.Strs("nodes"), f.Nodes)
+			}
 			toml := composeTOML(f, pw)
 			d, err := conf.Parse([]byte(toml))
 			if err != nil {
@@ -659,8 +666,11 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 						continue
 					}
 					pcfg := relay.Config{PSK: pskFor(password), MaxWire: 1452, Obfs: n.Obfs, ObfsPrefix: n.ObfsPrefix, Control: probeControl}
+					if n.Look != "" { // the node takes sessions from the look's handshake alone
+						pcfg.Look, pcfg.LookName, pcfg.Obfs = n.Look, n.SNI, false
+					}
 					var tlsConf *tls.Config
-					if n.Transport == yamabikoTransportTCP && n.SNI != "" {
+					if n.Transport == yamabikoTransportTCP && n.SNI != "" && n.Look == "" {
 						tlsConf = streamconn.ClientTLSConfig(n.SNI, insecureTLS)
 					}
 					if rtt, err := relay.Probe(ctx, n.Server, pcfg, n.Transport, tlsConf); err == nil {
@@ -917,4 +927,13 @@ func originIsLoopback(origin string) bool {
 	}
 	ip := net.ParseIP(u.Hostname())
 	return ip != nil && ip.IsLoopback()
+}
+
+// exitSNI is the server name the config's exits ask for: the look's name when
+// the config has a look, else the TLS name of the tcp transport.
+func exitSNI(d *conf.Doc) string {
+	if configLook(d) != "" {
+		return configLookName(d)
+	}
+	return d.Str("tcp-sni", "")
 }

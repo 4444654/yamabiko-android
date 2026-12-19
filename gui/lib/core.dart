@@ -95,10 +95,9 @@ class CoreLauncher {
   ///
   /// It is not started detached, as yamabiko itself is. PowerShell is a
   /// console program and a detached process has no console: started so it
-  /// runs nothing and ends at once with a status of 0, and the Start button
-  /// did nothing at all (Windows 11, Windows PowerShell 5.1). Started
-  /// attached it is given no window to show, and its status says whether the
-  /// rights were given.
+  /// runs nothing and ends at once with a status of 0 (Windows 11, Windows
+  /// PowerShell 5.1). Started attached it is given no window to show, and its
+  /// status says whether the rights were given.
   static Future<void> askThrough(String exe, List<String> args) async {
     final r = await Process.run(exe, args);
     if (r.exitCode == 0) return;

@@ -208,14 +208,12 @@ const Map<String, String> ja = {
   'Closed: {exit} has not answered': '運休中: {exit} から応答がありません',
   'At {on} until {exit} answers': '{exit} の応答まで {on} を経由',
   'Lane {lane} is now at {name}.': '支線 {lane} は {name} 経由になりました。',
-  'Lanes, one "name = node" per line: a rule that ends in the name of a lane goes by its node':
-      '支線 (1 行に 1 つ、"名前 = ノード" の形式)。支線の名前で終わるルールはそのノードを経由します',
-  '"{line}" is not a lane: write name = node':
-      '"{line}" は支線として読めません。名前 = ノード の形式で書いてください',
   '{n} of {all} in service': '運行中 {n} / {all}',
   'Out of service': '使用停止',
   'Being measured': '測定中',
   'Standby': '待機',
+  'What this track carried, last 2 minutes': 'この番線が運んだ量（直近 2 分間）',
+  '{n} refused': '拒否 {n} 件',
   '{pct} % lost': '損失 {pct} %',
   'Line': '回線',
   'Traffic': 'トラフィック',
@@ -234,6 +232,9 @@ const Map<String, String> ja = {
   'Sizes dropped': '破棄されるサイズ',
   'none': 'なし',
   'Largest datagram': '最大データグラム',
+  'Upload at most': 'アップロードの上限',
+  'Your line\'s upload speed in bits a second, as 30M (k, M, G): what yamabiko sends as streams never goes faster. Empty: found as it goes.':
+      '回線の上り速度（ビット毎秒、30M のように k・M・G で）。yamabiko がストリームで送る速さはこれを超えません。空欄なら自動で見つけます。',
   'Route': '経路',
   'here': 'この端末',
   'hop {n}': 'ホップ {n}',
@@ -378,7 +379,6 @@ const Map<String, String> ja = {
   'Save': '保存',
   'saved': '保存しました',
   'load failed: {error}': '読み込みに失敗しました: {error}',
-  '{key} must be an integer': '{key} は整数で指定してください',
   'Retry loading config': '設定を再読み込み',
   'Address': 'アドレス',
   'https://… a list of tsubasa:// nodes': 'https://… (tsubasa:// ノードの一覧)',
@@ -396,65 +396,258 @@ const Map<String, String> ja = {
   'testing nodes…': 'ノードをテストしています…',
   'no nodes configured': 'ノードが設定されていません',
   'node test failed: {error}': 'ノードのテストに失敗しました: {error}',
-  'Exits and routing': '出口とルーティング',
-  'Exits (one "name=host:port" per line)': '出口 (1 行に 1 つ、"name=host:port" の形式)',
-  'Nodes (one tsubasa:// URI per line — from the subscription, or hand-added)':
-      'ノード (1 行に 1 つの tsubasa:// URI。サブスクリプションから、または手動で追加)',
-  'Active exit': '使用する出口',
-  'name of the startup exit': '起動時に使う出口の名前',
-  'Keep China direct': '中国向けは直結',
-  'China IPs bypass the tunnel (embedded chnroute)':
-      '中国の IP はトンネルを経由しません (内蔵の chnroute)',
-  'Extra direct CIDRs (one per line)': '追加の直結 CIDR (1 行に 1 つ)',
-  'Route rules, one per line (cidr,8.8.8.0/24,direct · suffix,example.com,direct; names are edited on the Names page too)':
-      'ルート規則 (1 行に 1 つ。cidr,8.8.8.0/24,direct · suffix,example.com,direct。ドメイン名の規則は「ドメイン」ページでも編集できます)',
-  'Interface': 'インターフェイス',
-  'TUN address': 'TUN アドレス',
-  'TUN name': 'TUN 名',
-  'Wire MTU': '回線 MTU',
   'Transport': 'トランスポート',
-  'Wire transport': 'トランスポート方式',
-  'blank = plain TCP': '空欄 = 平文 TCP',
-  'SOCKS listen': 'SOCKS 待ち受け',
-  'blank = TUN mode': '空欄 = TUN モード',
-  'TCP insecure TLS': '安全でない TLS (TCP)',
-  'skip certificate verification for self-signed stream exits':
-      '自己署名のストリーム出口で証明書の検証を省略',
-  'Drop window': '破棄サイズ範囲',
-  'Reshape policy': '整形ポリシー',
-  'Self-calibrate': '自動較正',
-  'discover + track the drop window': '破棄サイズ範囲を検出して追跡',
-  'PMTU discovery': 'PMTU 探索',
-  'find the largest non-fragmenting size': '断片化しない最大サイズを探す',
-  'Reorder buffer': '並べ替えバッファー',
-  'resequence tunnel DATA before the inner TCP sees it':
-      '内側の TCP に渡す前にトンネルの DATA を並べ直す',
   'Paths': '経路数',
-  '1 = one socket; 4 = four source ports, best ones used':
-      '1 = ソケット 1 つ、4 = 送信元ポート 4 つ (良いものを使用)',
-  'Error correction': '誤り訂正',
-  'Forward error correction': '前方誤り訂正 (FEC)',
-  'recover loss without retransmits (set on both ends)': '再送せずに損失を回復 (両端で設定)',
-  'Sources / generation': '世代あたりのソース数',
-  'Baseline repairs': '基本の修復パケット数',
-  'Congestion control': '輻輳制御',
-  'Copa pacing': 'Copa ペーシング',
-  'delay-based, loss-insensitive (both ends)': '遅延ベースで損失に左右されない (両端)',
-  'Competitive mode': '競合モード',
-  'hold share vs buffer-fillers': 'バッファーを埋めるフローに対して帯域を確保',
   'Obfuscation': '難読化',
-  'PSK-keyed wire (set on both ends)': 'PSK を鍵にした通信 (両端で設定)',
-  'Obfuscation prefix': '難読化プレフィックス',
-  'Tuning and endpoints': 'チューニングとエンドポイント',
-  'Autotune interval': '自動チューニング間隔',
-  'e.g. 30m (blank = off)': '例: 30m (空欄 = オフ)',
-  'Keepalive': 'キープアライブ',
-  'e.g. 15s': '例: 15s',
-  'Scorecard interval': 'スコアカード間隔',
-  'e.g. 1h (blank = off)': '例: 1h (空欄 = オフ)',
-  'Control endpoint': '制御エンドポイント',
-  'Metrics endpoint': 'メトリクス エンドポイント',
-  'blank = off': '空欄 = オフ',
+
+  // The settings page, section by section.
+  '{look} look': '{look} の外形',
+  'obfuscated': '難読化あり',
+  'A server needs a name.': 'サーバーには名前が必要です。',
+  'The address is host:port, as in example.org:443.':
+      'アドレスは host:port の形で指定します (例: example.org:443)。',
+  'The look needs the name of the site to ask for.': '外形には、要求するサイト名が必要です。',
+  'The QUIC look goes over UDP.': 'QUIC の外形は UDP で使います。',
+  'The TLS look goes over TCP or fake-TCP.': 'TLS の外形は TCP または fake-TCP で使います。',
+  '{what} takes a whole number.': '「{what}」には整数を入力してください。',
+  'An exit needs a name and an address.': '出口には名前とアドレスが必要です。',
+  'A lane needs a name and a server.': '支線には名前とサーバーが必要です。',
+  'Name the resolvers the adapter is to have, or choose the usual ones.':
+      'アダプターに設定するリゾルバーを指定するか、「既定のもの」を選んでください。',
+  'The sizes dropped are two numbers, the smaller first.':
+      '破棄されるサイズは 2 つの数値で、小さいほうを先に指定します。',
+  'The loss to be left is a percentage, such as 0.1.':
+      '残してよい損失率はパーセントで指定します (例: 0.1)。',
+  'Servers': 'サーバー',
+  'Routing': '経路',
+  'Adapter or proxy': 'アダプター／プロキシ',
+  'Wire': '伝送',
+  'Loss repair': '損失の修復',
+  'Upkeep': '保守',
+  'As it is: {list}': '現在の設定: {list}',
+  'yamabiko starts on this one': 'yamabiko はこれで起動します',
+  'Start on this one': 'これで起動する',
+  'Add servers by their links': 'リンクでサーバーを追加',
+  'tsubasa://… one link to a line': 'tsubasa://… (1 行に 1 リンク)',
+  'Each has its own address, password and way through. yamabiko starts on the one marked; the Service page moves between them.':
+      'サーバーごとにアドレス、パスワード、通し方があります。yamabiko は印の付いたもので起動し、「運行」ページで切り替えられます。',
+  'from the subscription': 'サブスクリプションから',
+  'Edit': '編集',
+  'added when saved': '保存時に追加',
+  'Add a server': 'サーバーを追加',
+  'Add by link': 'リンクで追加',
+  'Exits that share one password': 'パスワードを共有する出口',
+  'With servers above, these are not used.': '上にサーバーがある場合、これらは使われません。',
+  'The plain way: a name and an address each, with the password below and the transport of the Wire section.':
+      '簡単な方法: 出口ごとに名前とアドレスだけを書き、下のパスワードと「伝送」の転送方式を使います。',
+  'name': '名前',
+  'Add an exit': '出口を追加',
+  'One is set. It is not shown; type another to change it.':
+      '設定済みです。表示はされません。変更するには新しいものを入力してください。',
+  'None is set. Exits need it, and a server whose link carries none.':
+      '未設定です。出口と、リンクにパスワードのないサーバーに必要です。',
+  'unchanged': '変更なし',
+  'the pre-shared key': '事前共有キー',
+  'What stays off the tunnel': 'トンネルを通さないもの',
+  'Domestic addresses go direct': '国内アドレスは直結',
+  'The built-in list of mainland China networks is kept off the tunnel.':
+      '組み込みの中国本土ネットワーク一覧はトンネルを通しません。',
+  'IPv6': 'IPv6',
+  'The tunnel carries IPv4. Refused, applications fall back to IPv4 and nothing goes round the tunnel; left alone, IPv6 goes out as it would without yamabiko.':
+      'トンネルが運ぶのは IPv4 です。拒否すると、アプリは IPv4 に切り替わり、トンネルを迂回する通信はなくなります。任せると、IPv6 は yamabiko がないときと同じように出ていきます。',
+  'Refused while the tunnel is up': 'トンネル稼働中は拒否',
+  'Left to the network': 'ネットワークに任せる',
+  'Networks that go direct as well': 'ほかに直結するネットワーク',
+  'Ranges to keep off the tunnel beside the list above: a home network, an office.':
+      '上の一覧のほかにトンネルを通さない範囲 (自宅や職場のネットワークなど)。',
+  'Rules about addresses': 'アドレスの規則',
+  'A range, and where it goes. Rules about names are on the Names page.':
+      '範囲と、その行き先。ドメイン名の規則は「ドメイン」ページにあります。',
+  'A lane is a name for a choice of server. A rule that ends in the name sends what it rules by that server; the rest goes by the one in use. Lanes need servers and the adapter.':
+      '支線は、サーバーの選択に付ける名前です。末尾がその名前の規則は、対象をそのサーバー経由で送り、ほかは使用中のサーバーを通ります。支線にはサーバーとアダプターが必要です。',
+  'a server': 'サーバーを選択',
+  'Add a lane': '支線を追加',
+  'Resolvers for the adapter': 'アダプターのリゾルバー',
+  'Where names are asked': 'ドメイン名の問い合わせ先',
+  'The adapter is given resolvers so that names are asked through the tunnel and not at whichever resolver the network hands out.':
+      'アダプターにリゾルバーを設定すると、ドメイン名の問い合わせはネットワークが配るリゾルバーではなく、トンネル経由で行われます。',
+  'The usual ones': '既定のもの',
+  'These': '指定する',
+  'The system\'s, left as they are': 'システムの設定のまま',
+  'Sorting names': 'ドメイン名の振り分け',
+  'With the adapter, yamabiko reads the DNS questions and sends each name the way its rule says. The rules are on the Names page.':
+      'アダプター使用時、yamabiko は DNS の問い合わせを読み、ドメイン名ごとに規則どおりに振り分けます。規則は「ドメイン」ページにあります。',
+  'Sort names': 'ドメイン名で振り分ける',
+  'Off, names are not looked at: addresses alone decide what goes where.':
+      'オフにするとドメイン名は見ず、アドレスだけで行き先を決めます。',
+  'A probe through the tunnel asks what a client on a domestic network would be told, and the name goes direct where the answer is domestic.':
+      'トンネル経由のプローブで、国内ネットワークのクライアントならどう答えられるかを尋ね、答えが国内なら直結にします。',
+  'Keep what probes found': 'プローブの結果を保存',
+  'Across restarts, encrypted for this user alone. Turned off, what was kept is deleted.':
+      '再起動後も保持し、このユーザー専用に暗号化します。オフにすると、保存済みのものは削除されます。',
+  'Who is asked': '問い合わせ先',
+  'Resolvers for names that go direct': '直結するドメイン名のリゾルバー',
+  'Asked outside the tunnel.': 'トンネルの外で問い合わせます。',
+  'Resolvers for probes': 'プローブ用のリゾルバー',
+  'Asked through the tunnel. They must honour the client-subnet option.':
+      'トンネル経由で問い合わせます。クライアントサブネット (ECS) オプションに対応している必要があります。',
+  'The network a probe asks for': 'プローブで名乗るネットワーク',
+  'A domestic network, /16 to /24: the probe asks what a client there would be told.':
+      '国内のネットワーク (/16〜/24)。プローブは、そこのクライアントならどう答えられるかを尋ねます。',
+  'Answers kept past their time': '期限切れの応答を使い続ける時間',
+  'An answer through the tunnel is given again this long after it ran out, while a new one is fetched. 0 keeps none.':
+      'トンネル経由の応答は、期限が切れてもこの時間だけ再利用し、その間に新しい応答を取得します。0 なら保持しません。',
+  'How this machine uses the tunnel': 'このマシンでのトンネルの使い方',
+  'Mode': 'モード',
+  'A SOCKS5 and HTTP proxy: what is pointed at it goes through the tunnel, the rest does not. No administrator rights.':
+      'SOCKS5／HTTP プロキシ: それに向けた通信だけがトンネルを通ります。管理者権限は不要です。',
+  'A network adapter: everything on this machine goes through the tunnel but what the routing keeps direct. Needs administrator rights.':
+      'ネットワークアダプター: 経路設定で直結にしたもの以外、このマシンのすべての通信がトンネルを通ります。管理者権限が必要です。',
+  'Adapter': 'アダプター',
+  'The proxy': 'プロキシの設定',
+  'Listens at': '待ち受けアドレス',
+  '127.0.0.1 serves this machine alone. 0.0.0.0 serves the devices on its private networks too: the Devices page gives each a key.':
+      '127.0.0.1 はこのマシン専用です。0.0.0.0 にすると、同じプライベートネットワークの機器も使えます。「デバイス」ページで機器ごとにキーを発行します。',
+  'Networks served beside the private ones': 'プライベートネットワーク以外に提供するネットワーク',
+  'Beyond the private networks a key is always asked.':
+      'プライベートネットワークの外では、必ずキーを求めます。',
+  'Devices that need no key': 'キーが不要な機器',
+  'For what cannot give one: a television, a console.':
+      'キーを入力できない機器 (テレビやゲーム機) 用です。',
+  'The adapter': 'アダプターの設定',
+  'This machine\'s address inside the tunnel, with its network. Each client of an exit has its own.':
+      'トンネル内でのこのマシンのアドレスとネットワーク。同じ出口のクライアントはそれぞれ別のものを使います。',
+  'Name': '名前',
+  'What the system calls the adapter.': 'システム上でのアダプター名。',
+  'Largest packet': '最大パケット',
+  'The adapter\'s MTU: what an application\'s packet may measure before the tunnel wraps it.':
+      'アダプターの MTU。トンネルが包む前の、アプリのパケットの最大サイズです。',
+  'Gateway for the devices at home': '家庭内機器のゲートウェイ',
+  'On Linux. A device that takes this machine as its gateway is carried as this machine\'s own traffic is.':
+      'Linux のみ。このマシンをゲートウェイにした機器の通信は、このマシン自身の通信と同じように運ばれます。',
+  'Carry the devices that route through this machine': 'このマシンを経由する機器を運ぶ',
+  'Set the device\'s gateway and DNS server to this machine\'s address, by hand or in the router.':
+      '機器のゲートウェイと DNS サーバーを、手動またはルーターでこのマシンのアドレスに設定します。',
+  'Their networks': '機器のネットワーク',
+  'Left empty: the private networks this machine is on.':
+      '空欄の場合: このマシンが属するプライベートネットワーク。',
+  'Streams': 'ストリーム',
+  'For an exit that takes streams. Others are served as packets whatever is set here.':
+      'ストリームに対応した出口向けです。それ以外の出口には、ここの設定にかかわらずパケットで送ります。',
+  'TCP as streams': 'TCP をストリームで送る',
+  'A TCP connection ends here and the exit opens its own, the long way carried by the stream layer. Off, it goes as packets through the tunnel.':
+      'TCP 接続はここで終端し、出口が別の接続を開きます。長い区間はストリーム層が運びます。オフにすると、パケットのままトンネルを通ります。',
+  'UDP as datagrams on streams': 'UDP をストリーム上のデータグラムで送る',
+  'Sent once, where the tunnel\'s repair would recover a lost packet: off unless the exit needs it.':
+      '送信は 1 回だけで、トンネルのように失われたパケットを修復しません。出口が必要としない限りオフにします。',
+  'Transport and disguise': '転送方式と偽装',
+  'For the exits that share one password. A server has its own, set where the server is.':
+      'パスワードを共有する出口向けです。サーバーはそれぞれ独自の設定を持ち、サーバーの項目で設定します。',
+  'UDP unless the path does not pass it.': '経路が UDP を通さない場合を除き、UDP を使います。',
+  'UDP, then TCP if it fails': 'UDP、失敗したら TCP',
+  'Fake-TCP': 'fake-TCP',
+  'UDP, then fake-TCP if it stops': 'UDP、止まったら fake-TCP',
+  'TLS server name': 'TLS サーバー名',
+  'Named, the TCP stream is wrapped in TLS that asks for it. Empty, plain TCP.':
+      '指定すると、TCP ストリームをその名前を要求する TLS で包みます。空欄なら素の TCP です。',
+  'Accept any certificate': 'どの証明書も受け入れる',
+  'For a server with a certificate it signed itself.': '自己署名証明書のサーバー用です。',
+  'Every datagram keyed by the password, with no fixed bytes. Set on both ends; a public server needs it or a look.':
+      'すべてのデータグラムをパスワードで変形し、固定のバイト列を残しません。両端で設定します。公開サーバーにはこれか外形が必要です。',
+  'Each datagram begins': '各データグラムの先頭',
+  'As a TLS record does, or with nothing fixed.':
+      'TLS レコードのようにするか、固定の内容を置きません。',
+  'With nothing fixed': '固定の内容なし',
+  'As a TLS record': 'TLS レコード風',
+  'Look': '外形',
+  'A session opens as a browser\'s handshake to a site, in the obfuscation\'s place: QUIC over UDP, TLS over TCP.':
+      'セッションの開始を、ブラウザーがサイトに接続するハンドシェイクの形にします。難読化の代わりに使い、UDP では QUIC、TCP では TLS です。',
+  'None': 'なし',
+  'The site the look asks for': '外形が要求するサイト',
+  'The name the server was given for its look.': 'サーバー側で外形に設定したサイト名。',
+  'Paths and sessions': '経路とセッション',
+  'Sockets to the server, each with its own source port. Routers send different ports over different links, which lose differently: the ones that lose least are used. UDP only.':
+      'サーバーへのソケット数で、それぞれ別の送信元ポートを使います。ルーターはポートごとに別のリンクへ送り、損失も異なるため、損失の少ないものを使います。UDP のみ。',
+  'A new session about every': '新しいセッションに切り替える間隔 (おおよそ)',
+  'From fresh source ports, with a handshake of its own; connections go on across it. Empty: never.':
+      '新しい送信元ポートと独自のハンドシェイクで作り直します。接続はそのまま続きます。空欄: 切り替えない。',
+  'Keepalive every': 'キープアライブの間隔',
+  'What an idle session sends so that the path keeps it.':
+      'アイドル中のセッションを経路に保持させるために送ります。',
+  'What may go on the wire at most.': '回線に送れる最大サイズ。',
+  'Sizes the path drops': '経路が破棄するサイズ',
+  'Sizes to keep out of': '避けるサイズ',
+  'Some paths drop datagrams of certain sizes. Found: yamabiko measures which and sends around them.':
+      '経路によっては特定のサイズのデータグラムを破棄します。「自動検出」では、yamabiko がそのサイズを測って避けます。',
+  'Found': '自動検出',
+  'A datagram of a dropped size': '破棄されるサイズのデータグラム',
+  'Padded past the sizes, or split under them.': 'それより大きくなるまで詰めるか、小さく分割します。',
+  'Whichever costs less': 'コストの小さいほう',
+  'Is padded': '詰める',
+  'Is split': '分割する',
+  'Keep measuring': '測定を続ける',
+  'The sizes dropped are found at the start and followed as they change.':
+      '破棄されるサイズを起動時に調べ、変化に追従します。',
+  'Find the largest size that passes whole': '分割されずに通る最大サイズを探す',
+  'So that nothing is fragmented on the way.': '途中で断片化されないようにします。',
+  'Put packets back in order': 'パケットの順序を戻す',
+  'A path that reorders makes the TCP inside resend for nothing. Packets in order are not held.':
+      '順序が入れ替わる経路では、内側の TCP が無駄に再送します。順序どおりのパケットは保留しません。',
+  'Repair packets': '修復パケット',
+  'Lost packets are rebuilt from repair packets sent beside them, with no wait for a resend. Set on both ends.':
+      '失われたパケットを、一緒に送る修復パケットから再構成し、再送を待ちません。両端で設定します。',
+  'Send repair packets': '修復パケットを送る',
+  'As many as the loss measured calls for.': '測定した損失に応じた数を送ります。',
+  'Packets to a group': '1 グループのパケット数',
+  'Repairs are made over groups of this many.': '修復パケットはこの数ごとのグループに対して作られます。',
+  'Repairs to a group at least': '1 グループあたりの最小修復数',
+  'Sent even while nothing is lost. 0 leaves a clean path without them.':
+      '損失がなくても送ります。0 なら、損失のない経路では送りません。',
+  'Loss to be left after repair': '修復後に残してよい損失率',
+  'What this end may still lose: repairs are added until the loss measured comes under it. Empty: the program\'s own figure.':
+      'この端でなお失ってよい割合です。測定した損失がこれを下回るまで修復を増やします。空欄: プログラムの既定値。',
+  'Ask again for what repair could not rebuild': '修復できなかった分を再要求する',
+  'The other end sends fresh repairs for a group that is still short.':
+      'まだ足りないグループに対して、相手側が新しい修復パケットを送ります。',
+  'Pacing': 'ペーシング',
+  'Experimental. Set on both ends.': '実験的機能です。両端で設定します。',
+  'Pace by delay': '遅延に基づいてペーシングする',
+  'The rate follows the delay the path adds and not its loss.':
+      '送信レートは損失ではなく、経路が加える遅延に従います。',
+  'Hold a share against flows that fill buffers': 'バッファーを埋めるフローに対して取り分を保つ',
+  'Where others on the path send until it drops.':
+      '経路上のほかのフローが破棄されるまで送り続ける場合に使います。',
+  'This panel and other tools': 'このパネルとほかのツール',
+  'Control address': '制御アドレス',
+  'Where yamabiko answers this panel and other tools. The panel asks at {address}: at another it no longer finds yamabiko.':
+      'yamabiko がこのパネルやほかのツールに応答するアドレスです。パネルは {address} に問い合わせるため、別のアドレスにすると yamabiko を見つけられなくなります。',
+  'Metrics address': 'メトリクスのアドレス',
+  'Figures for Prometheus at /metrics. Empty: none.':
+      'Prometheus 用の数値を /metrics で提供します。空欄: 提供しない。',
+  'Say more in the log': 'ログを詳しくする',
+  'Every decision, for finding a fault.': '不具合の調査用に、すべての判断を記録します。',
+  'On a timer': '定期的に行うこと',
+  'Tune repair and pacing again every': '修復とペーシングを再調整する間隔',
+  'Their settings are tried one after another on the path as it is and the best is kept, again this often. Empty: never.':
+      '今の経路で設定を順に試し、最も良いものを残します。この間隔で繰り返します。空欄: 行わない。',
+  'Write the path\'s figures to the log every': '経路の数値をログに書く間隔',
+  'Loss, delay and what repair did, as a summary. Empty: never.':
+      '損失、遅延、修復の結果をまとめて書きます。空欄: 書かない。',
+  'seconds': '秒',
+  'minutes': '分',
+  'hours': '時間',
+  'Another server has that name.': '同じ名前のサーバーがあります。',
+  'Hide': '隠す',
+  'what to call it': '呼び名',
+  'Empty: the password the exits share.': '空欄: 出口と共有するパスワード。',
+  'Disguise': '偽装',
+  'Done': '完了',
+
+  // The settings page, section by section.
+  'As a proxy yamabiko does not go by servers yet: it goes by the exits below. Servers are for the adapter.':
+      'プロキシとして使う場合、yamabiko はまだサーバーを使えません。下の出口を使います。サーバーはアダプター用です。',
+  'As a proxy yamabiko does not go by servers yet: it needs an exit that shares the password, and the servers have to be taken out before this is saved.':
+      'プロキシとして使う場合、yamabiko はまだサーバーを使えません。パスワードを共有する出口が必要で、保存する前にサーバーを取り除く必要があります。',
 };
 
 /// The Chinese table (Simplified), key for key what the Japanese one has.
@@ -538,13 +731,12 @@ const Map<String, String> zh = {
   'Closed: {exit} has not answered': '停运：{exit} 没有应答',
   'At {on} until {exit} answers': '暂走 {on}，等待 {exit} 应答',
   'Lane {lane} is now at {name}.': '分线 {lane} 已改走 {name}。',
-  'Lanes, one "name = node" per line: a rule that ends in the name of a lane goes by its node':
-      '分线（每行一条，格式为 "名称 = 节点"）：以分线名结尾的规则走该节点',
-  '"{line}" is not a lane: write name = node': '"{line}" 不是一条分线：请写成 名称 = 节点',
   '{n} of {all} in service': '{n} / {all} 运行中',
   'Out of service': '停用',
   'Being measured': '测量中',
   'Standby': '备用',
+  'What this track carried, last 2 minutes': '这条股道最近 2 分钟承载的流量',
+  '{n} refused': '已拒绝 {n} 个包',
   '{pct} % lost': '丢包 {pct} %',
   'Line': '线路',
   'Traffic': '流量',
@@ -563,6 +755,9 @@ const Map<String, String> zh = {
   'Sizes dropped': '被丢弃的包长',
   'none': '无',
   'Largest datagram': '最大数据报',
+  'Upload at most': '上传上限',
+  'Your line\'s upload speed in bits a second, as 30M (k, M, G): what yamabiko sends as streams never goes faster. Empty: found as it goes.':
+      '线路的上行速度（比特每秒，写成 30M 这样，单位 k、M、G）。yamabiko 以流发送的速度不会超过它。留空则自动测定。',
   'Route': '路径',
   'here': '本机',
   'hop {n}': '第 {n} 跳',
@@ -702,7 +897,6 @@ const Map<String, String> zh = {
   'Save': '保存',
   'saved': '已保存',
   'load failed: {error}': '加载失败：{error}',
-  '{key} must be an integer': '{key} 必须是整数',
   'Retry loading config': '重新加载配置',
   'Address': '地址',
   'https://… a list of tsubasa:// nodes': 'https://…（tsubasa:// 节点列表）',
@@ -719,62 +913,248 @@ const Map<String, String> zh = {
   'testing nodes…': '正在测试节点…',
   'no nodes configured': '没有配置节点',
   'node test failed: {error}': '节点测试失败：{error}',
-  'Exits and routing': '出口与路由',
-  'Exits (one "name=host:port" per line)': '出口（每行一个，格式为 "name=host:port"）',
-  'Nodes (one tsubasa:// URI per line — from the subscription, or hand-added)':
-      '节点（每行一个 tsubasa:// URI，来自订阅或手动添加）',
-  'Active exit': '使用的出口',
-  'name of the startup exit': '启动时使用的出口名称',
-  'Keep China direct': '境内直连',
-  'China IPs bypass the tunnel (embedded chnroute)': '境内 IP 不经隧道（内置 chnroute）',
-  'Extra direct CIDRs (one per line)': '额外直连的 CIDR（每行一个）',
-  'Route rules, one per line (cidr,8.8.8.0/24,direct · suffix,example.com,direct; names are edited on the Names page too)':
-      '路由规则，每行一条（cidr,8.8.8.0/24,direct · suffix,example.com,direct；域名规则也可以在“域名”页编辑）',
-  'Interface': '接口',
-  'TUN address': 'TUN 地址',
-  'TUN name': 'TUN 名称',
-  'Wire MTU': '线路 MTU',
   'Transport': '传输',
-  'Wire transport': '传输方式',
-  'blank = plain TCP': '留空 = 明文 TCP',
-  'SOCKS listen': 'SOCKS 监听',
-  'blank = TUN mode': '留空 = TUN 模式',
-  'TCP insecure TLS': '不安全的 TLS（TCP）',
-  'skip certificate verification for self-signed stream exits':
-      '对自签名的流式出口跳过证书验证',
-  'Drop window': '丢弃包长范围',
-  'Reshape policy': '整形策略',
-  'Self-calibrate': '自动校准',
-  'discover + track the drop window': '探测并跟踪丢弃包长范围',
-  'PMTU discovery': 'PMTU 探测',
-  'find the largest non-fragmenting size': '找出不分片的最大包长',
-  'Reorder buffer': '重排缓冲',
-  'resequence tunnel DATA before the inner TCP sees it':
-      '在交给内层 TCP 之前把隧道的 DATA 重新排序',
   'Paths': '路径数',
-  '1 = one socket; 4 = four source ports, best ones used':
-      '1 = 一个套接字；4 = 四个源端口，使用其中好的',
-  'Error correction': '纠错',
-  'Forward error correction': '前向纠错 (FEC)',
-  'recover loss without retransmits (set on both ends)': '不重传即可恢复丢包（两端都要设置）',
-  'Sources / generation': '每代源包数',
-  'Baseline repairs': '基础修复包数',
-  'Congestion control': '拥塞控制',
-  'Copa pacing': 'Copa 发送节奏',
-  'delay-based, loss-insensitive (both ends)': '基于时延，不受丢包影响（两端）',
-  'Competitive mode': '竞争模式',
-  'hold share vs buffer-fillers': '面对占满缓冲的流量时保住带宽份额',
   'Obfuscation': '混淆',
-  'PSK-keyed wire (set on both ends)': '以 PSK 为密钥的线路（两端都要设置）',
-  'Obfuscation prefix': '混淆前缀',
-  'Tuning and endpoints': '调优与端点',
-  'Autotune interval': '自动调优间隔',
-  'e.g. 30m (blank = off)': '例如 30m（留空 = 关）',
-  'Keepalive': '保活',
-  'e.g. 15s': '例如 15s',
-  'Scorecard interval': '评分报告间隔',
-  'e.g. 1h (blank = off)': '例如 1h（留空 = 关）',
-  'Control endpoint': '控制端点',
-  'Metrics endpoint': '指标端点',
-  'blank = off': '留空 = 关',
+
+  // The settings page, section by section.
+  '{look} look': '{look} 外形',
+  'obfuscated': '已混淆',
+  'A server needs a name.': '服务器需要一个名称。',
+  'The address is host:port, as in example.org:443.':
+      '地址写成 主机:端口，例如 example.org:443。',
+  'The look needs the name of the site to ask for.': '外形需要填写要请求的站点名称。',
+  'The QUIC look goes over UDP.': 'QUIC 外形只能走 UDP。',
+  'The TLS look goes over TCP or fake-TCP.': 'TLS 外形只能走 TCP 或 fake-TCP。',
+  '{what} takes a whole number.': '“{what}”要填整数。',
+  'An exit needs a name and an address.': '出口需要名称和地址。',
+  'A lane needs a name and a server.': '分线需要名称和服务器。',
+  'Name the resolvers the adapter is to have, or choose the usual ones.':
+      '请填写网卡要用的解析器，或选择“常用的”。',
+  'The sizes dropped are two numbers, the smaller first.': '被丢弃的长度范围是两个数，小的在前。',
+  'The loss to be left is a percentage, such as 0.1.': '允许剩余的丢包率是一个百分数，例如 0.1。',
+  'Servers': '服务器',
+  'Routing': '分流',
+  'Adapter or proxy': '网卡或代理',
+  'Wire': '传输',
+  'Loss repair': '丢包修复',
+  'Upkeep': '维护',
+  'As it is: {list}': '当前使用：{list}',
+  'yamabiko starts on this one': 'yamabiko 启动时用这个',
+  'Start on this one': '启动时用这个',
+  'Add servers by their links': '用链接添加服务器',
+  'tsubasa://… one link to a line': 'tsubasa://…（每行一个链接）',
+  'Each has its own address, password and way through. yamabiko starts on the one marked; the Service page moves between them.':
+      '每个服务器有自己的地址、密码和传输方式。yamabiko 启动时用选中的那个；在“运行”页可以在它们之间切换。',
+  'from the subscription': '来自订阅',
+  'Edit': '编辑',
+  'added when saved': '保存时添加',
+  'Add a server': '添加服务器',
+  'Add by link': '用链接添加',
+  'Exits that share one password': '共用一个密码的出口',
+  'With servers above, these are not used.': '上面有服务器时，这些出口不会被使用。',
+  'The plain way: a name and an address each, with the password below and the transport of the Wire section.':
+      '简单的写法：每个出口一个名称和一个地址，用下面的密码和“传输”分区里的传输方式。',
+  'name': '名称',
+  'Add an exit': '添加出口',
+  'One is set. It is not shown; type another to change it.':
+      '已设置，不会显示；要修改就输入新的。',
+  'None is set. Exits need it, and a server whose link carries none.':
+      '尚未设置。出口需要它，链接里不带密码的服务器也需要。',
+  'unchanged': '不修改',
+  'the pre-shared key': '预共享密钥',
+  'What stays off the tunnel': '不走隧道的',
+  'Domestic addresses go direct': '境内地址直连',
+  'The built-in list of mainland China networks is kept off the tunnel.':
+      '内置的中国大陆网段列表不走隧道。',
+  'IPv6': 'IPv6',
+  'The tunnel carries IPv4. Refused, applications fall back to IPv4 and nothing goes round the tunnel; left alone, IPv6 goes out as it would without yamabiko.':
+      '隧道只承载 IPv4。拒绝时，应用会退回 IPv4，不会有流量绕过隧道；放行时，IPv6 照没有 yamabiko 时那样直接出去。',
+  'Refused while the tunnel is up': '隧道开启时拒绝',
+  'Left to the network': '交给本地网络',
+  'Networks that go direct as well': '另外直连的网段',
+  'Ranges to keep off the tunnel beside the list above: a home network, an office.':
+      '除上面的列表外，还要不走隧道的网段：家里的网络、办公室。',
+  'Rules about addresses': '地址规则',
+  'A range, and where it goes. Rules about names are on the Names page.':
+      '一个网段，以及它走哪里。域名规则在“域名”页。',
+  'A lane is a name for a choice of server. A rule that ends in the name sends what it rules by that server; the rest goes by the one in use. Lanes need servers and the adapter.':
+      '分线是给“选哪个服务器”起的名字。规则末尾写这个名字，它管的流量就走那个服务器；其余的走当前使用的服务器。分线需要服务器和网卡模式。',
+  'a server': '选择服务器',
+  'Add a lane': '添加分线',
+  'Resolvers for the adapter': '网卡的解析器',
+  'Where names are asked': '域名向谁查询',
+  'The adapter is given resolvers so that names are asked through the tunnel and not at whichever resolver the network hands out.':
+      '给网卡指定解析器，域名查询就经隧道发出，而不是发给本地网络分配的解析器。',
+  'The usual ones': '常用的',
+  'These': '指定的',
+  'The system\'s, left as they are': '不动系统的设置',
+  'Sorting names': '域名分流',
+  'With the adapter, yamabiko reads the DNS questions and sends each name the way its rule says. The rules are on the Names page.':
+      '网卡模式下，yamabiko 读取 DNS 查询，按规则决定每个域名走哪边。规则在“域名”页。',
+  'Sort names': '按域名分流',
+  'Off, names are not looked at: addresses alone decide what goes where.':
+      '关闭后不看域名，只按地址决定走向。',
+  'A probe through the tunnel asks what a client on a domestic network would be told, and the name goes direct where the answer is domestic.':
+      '经隧道发一次探测，询问境内网络上的客户端会得到什么回答；回答是境内地址的域名就直连。',
+  'Keep what probes found': '保留探测结果',
+  'Across restarts, encrypted for this user alone. Turned off, what was kept is deleted.':
+      '跨重启保留，只为当前用户加密保存。关闭后，已保留的会被删除。',
+  'Who is asked': '向谁查询',
+  'Resolvers for names that go direct': '直连域名用的解析器',
+  'Asked outside the tunnel.': '不经隧道查询。',
+  'Resolvers for probes': '探测用的解析器',
+  'Asked through the tunnel. They must honour the client-subnet option.':
+      '经隧道查询。它们必须支持客户端子网（ECS）选项。',
+  'The network a probe asks for': '探测时声称的网段',
+  'A domestic network, /16 to /24: the probe asks what a client there would be told.':
+      '一个境内网段，/16 到 /24：探测询问那里的客户端会得到什么回答。',
+  'Answers kept past their time': '过期回答继续使用的时间',
+  'An answer through the tunnel is given again this long after it ran out, while a new one is fetched. 0 keeps none.':
+      '经隧道得到的回答过期后，在这段时间内仍会继续给出，同时去取新的。填 0 则不保留。',
+  'How this machine uses the tunnel': '这台机器怎么用隧道',
+  'Mode': '模式',
+  'A SOCKS5 and HTTP proxy: what is pointed at it goes through the tunnel, the rest does not. No administrator rights.':
+      '一个 SOCKS5 和 HTTP 代理：指向它的流量走隧道，其余不走。不需要管理员权限。',
+  'A network adapter: everything on this machine goes through the tunnel but what the routing keeps direct. Needs administrator rights.':
+      '一块虚拟网卡：这台机器上除分流规则留作直连的以外，全部走隧道。需要管理员权限。',
+  'Adapter': '网卡',
+  'The proxy': '代理设置',
+  'Listens at': '监听地址',
+  '127.0.0.1 serves this machine alone. 0.0.0.0 serves the devices on its private networks too: the Devices page gives each a key.':
+      '127.0.0.1 只供本机使用。0.0.0.0 还供本机所在私有网络上的设备使用：在“设备”页给每台设备发密钥。',
+  'Networks served beside the private ones': '私有网络之外也提供服务的网段',
+  'Beyond the private networks a key is always asked.': '私有网络之外一律要求密钥。',
+  'Devices that need no key': '不需要密钥的设备',
+  'For what cannot give one: a television, a console.': '给没法提供密钥的设备：电视、游戏机。',
+  'The adapter': '网卡设置',
+  'This machine\'s address inside the tunnel, with its network. Each client of an exit has its own.':
+      '这台机器在隧道内的地址和网段。同一个出口的每个客户端各用各的。',
+  'Name': '名称',
+  'What the system calls the adapter.': '系统里这块网卡的名字。',
+  'Largest packet': '最大包长',
+  'The adapter\'s MTU: what an application\'s packet may measure before the tunnel wraps it.':
+      '网卡的 MTU：应用的包在被隧道封装之前最大能有多长。',
+  'Gateway for the devices at home': '给家里的设备当网关',
+  'On Linux. A device that takes this machine as its gateway is carried as this machine\'s own traffic is.':
+      '仅 Linux。把这台机器设为网关的设备，其流量和本机自己的流量一样处理。',
+  'Carry the devices that route through this machine': '承载经本机转发的设备',
+  'Set the device\'s gateway and DNS server to this machine\'s address, by hand or in the router.':
+      '把设备的网关和 DNS 服务器设成本机地址，手动设置或在路由器里设置。',
+  'Their networks': '这些设备所在的网段',
+  'Left empty: the private networks this machine is on.': '留空：本机所在的私有网络。',
+  'Streams': '流',
+  'For an exit that takes streams. Others are served as packets whatever is set here.':
+      '用于支持流的出口。其他出口不管这里怎么设，都按包传输。',
+  'TCP as streams': 'TCP 走流',
+  'A TCP connection ends here and the exit opens its own, the long way carried by the stream layer. Off, it goes as packets through the tunnel.':
+      'TCP 连接在本机终结，由出口另开一条，中间的长途由流层承载。关闭后按包走隧道。',
+  'UDP as datagrams on streams': 'UDP 走流上的数据报',
+  'Sent once, where the tunnel\'s repair would recover a lost packet: off unless the exit needs it.':
+      '只发一次，丢了不会像隧道那样修复：除非出口需要，否则关闭。',
+  'Transport and disguise': '传输与伪装',
+  'For the exits that share one password. A server has its own, set where the server is.':
+      '用于共用密码的出口。服务器各有各的，在服务器那里设置。',
+  'UDP unless the path does not pass it.': '除非线路不放行 UDP，否则用 UDP。',
+  'UDP, then TCP if it fails': '先 UDP，不通再用 TCP',
+  'Fake-TCP': 'fake-TCP',
+  'UDP, then fake-TCP if it stops': '先 UDP，不通了改 fake-TCP',
+  'TLS server name': 'TLS 服务器名',
+  'Named, the TCP stream is wrapped in TLS that asks for it. Empty, plain TCP.':
+      '填写后，TCP 流外面包一层请求该名称的 TLS。留空则为普通 TCP。',
+  'Accept any certificate': '接受任何证书',
+  'For a server with a certificate it signed itself.': '用于使用自签名证书的服务器。',
+  'Every datagram keyed by the password, with no fixed bytes. Set on both ends; a public server needs it or a look.':
+      '每个数据报都用密码加密变形，没有固定字节。两端都要开；公网服务器需要开它或使用外形。',
+  'Each datagram begins': '每个数据报的开头',
+  'As a TLS record does, or with nothing fixed.': '像 TLS 记录那样，或者没有固定内容。',
+  'With nothing fixed': '没有固定内容',
+  'As a TLS record': '像 TLS 记录',
+  'Look': '外形',
+  'A session opens as a browser\'s handshake to a site, in the obfuscation\'s place: QUIC over UDP, TLS over TCP.':
+      '会话开头做成浏览器访问某个站点的握手，代替混淆：UDP 上用 QUIC，TCP 上用 TLS。',
+  'None': '无',
+  'The site the look asks for': '外形请求的站点',
+  'The name the server was given for its look.': '服务器配置外形时用的站点名。',
+  'Paths and sessions': '路径与会话',
+  'Sockets to the server, each with its own source port. Routers send different ports over different links, which lose differently: the ones that lose least are used. UDP only.':
+      '连到服务器的套接字数，每个用不同的源端口。路由器会把不同端口送上不同的链路，丢包情况各不相同：用丢得最少的那些。仅 UDP。',
+  'A new session about every': '每隔大约这么久换一个新会话',
+  'From fresh source ports, with a handshake of its own; connections go on across it. Empty: never.':
+      '换新的源端口、重新握手；已有连接不受影响。留空：不换。',
+  'Keepalive every': '保活间隔',
+  'What an idle session sends so that the path keeps it.': '空闲会话为了不被线路丢弃而发送的包。',
+  'What may go on the wire at most.': '线路上允许发送的最大长度。',
+  'Sizes the path drops': '线路丢弃的长度',
+  'Sizes to keep out of': '要避开的长度',
+  'Some paths drop datagrams of certain sizes. Found: yamabiko measures which and sends around them.':
+      '有些线路会丢弃特定长度的数据报。“自动测出”：由 yamabiko 测出是哪些长度并避开。',
+  'Found': '自动测出',
+  'A datagram of a dropped size': '遇到会被丢弃的长度时',
+  'Padded past the sizes, or split under them.': '填充到比它长，或者拆分到比它短。',
+  'Whichever costs less': '哪种代价小用哪种',
+  'Is padded': '填充',
+  'Is split': '拆分',
+  'Keep measuring': '持续测量',
+  'The sizes dropped are found at the start and followed as they change.':
+      '启动时测出被丢弃的长度，之后随变化跟踪。',
+  'Find the largest size that passes whole': '找出不分片能通过的最大长度',
+  'So that nothing is fragmented on the way.': '这样途中不会被分片。',
+  'Put packets back in order': '把包重新排好顺序',
+  'A path that reorders makes the TCP inside resend for nothing. Packets in order are not held.':
+      '乱序的线路会让隧道内的 TCP 白白重传。本来就按序的包不会被扣留。',
+  'Repair packets': '修复包',
+  'Lost packets are rebuilt from repair packets sent beside them, with no wait for a resend. Set on both ends.':
+      '丢失的包用随同发送的修复包重建，不用等重传。两端都要设置。',
+  'Send repair packets': '发送修复包',
+  'As many as the loss measured calls for.': '数量按测得的丢包率决定。',
+  'Packets to a group': '每组的包数',
+  'Repairs are made over groups of this many.': '修复包按这么多个包为一组生成。',
+  'Repairs to a group at least': '每组至少的修复包数',
+  'Sent even while nothing is lost. 0 leaves a clean path without them.':
+      '没有丢包时也发送。填 0 则干净的线路上不发。',
+  'Loss to be left after repair': '修复后允许剩余的丢包率',
+  'What this end may still lose: repairs are added until the loss measured comes under it. Empty: the program\'s own figure.':
+      '本端最终还能容忍的丢包：修复包会一直加到测得的丢包低于它。留空：用程序自己的值。',
+  'Ask again for what repair could not rebuild': '修复不了的再向对端要',
+  'The other end sends fresh repairs for a group that is still short.':
+      '对端会为仍然缺包的组补发新的修复包。',
+  'Pacing': '发送节奏',
+  'Experimental. Set on both ends.': '实验性功能。两端都要设置。',
+  'Pace by delay': '按延迟控制速率',
+  'The rate follows the delay the path adds and not its loss.':
+      '速率跟随线路增加的延迟，而不是丢包。',
+  'Hold a share against flows that fill buffers': '面对填满缓冲区的流时守住份额',
+  'Where others on the path send until it drops.': '用于线路上有其他流一直发到丢包的情况。',
+  'This panel and other tools': '面板和其他工具',
+  'Control address': '控制地址',
+  'Where yamabiko answers this panel and other tools. The panel asks at {address}: at another it no longer finds yamabiko.':
+      'yamabiko 在这里应答面板和其他工具。面板固定连 {address}：改成别的地址，面板就找不到 yamabiko 了。',
+  'Metrics address': '指标地址',
+  'Figures for Prometheus at /metrics. Empty: none.':
+      '在 /metrics 提供给 Prometheus 的指标。留空：不提供。',
+  'Say more in the log': '日志写得更详细',
+  'Every decision, for finding a fault.': '记录每一个决定，用于排查问题。',
+  'On a timer': '定时执行',
+  'Tune repair and pacing again every': '每隔这么久重新调整修复和节奏参数',
+  'Their settings are tried one after another on the path as it is and the best is kept, again this often. Empty: never.':
+      '在当前线路上把各组参数逐一试一遍，留下最好的，并按这个间隔重做。留空：不做。',
+  'Write the path\'s figures to the log every': '每隔这么久把线路数据写进日志',
+  'Loss, delay and what repair did, as a summary. Empty: never.':
+      '丢包、延迟和修复效果的汇总。留空：不写。',
+  'seconds': '秒',
+  'minutes': '分钟',
+  'hours': '小时',
+  'Another server has that name.': '已有同名的服务器。',
+  'Hide': '隐藏',
+  'what to call it': '给它起个名字',
+  'Empty: the password the exits share.': '留空：使用出口共用的密码。',
+  'Disguise': '伪装',
+  'Done': '完成',
+
+  // The settings page, section by section.
+  'As a proxy yamabiko does not go by servers yet: it goes by the exits below. Servers are for the adapter.':
+      '代理模式下 yamabiko 还不能使用服务器：它用下面的出口。服务器用于网卡模式。',
+  'As a proxy yamabiko does not go by servers yet: it needs an exit that shares the password, and the servers have to be taken out before this is saved.':
+      '代理模式下 yamabiko 还不能使用服务器：需要一个共用密码的出口，保存之前要先把服务器移除。',
 };

@@ -22,6 +22,7 @@ import (
 	"github.com/AFK-in-RL/tsubasa/sizing"
 	"github.com/AFK-in-RL/yamabiko/internal/names"
 	"github.com/AFK-in-RL/yamabiko/internal/netstack"
+	"github.com/AFK-in-RL/yamabiko/internal/subscribe"
 )
 
 // phone stands for a phone's system: what its applications send into the
@@ -127,17 +128,22 @@ func (r *tunnelRun) directTCP(t *testing.T) int {
 
 func startTunnel(t *testing.T, password, exit, extra string) *tunnelRun {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	ph := newPhone(t, ctx)
-	config := fmt.Sprintf(`
+	return startTunnelWith(t, fmt.Sprintf(`
 exits = ["test=%s"]
 password = %q
 tun-addr = "10.9.0.2/24"
 dns = ["198.51.100.53"]
 window = "none"
 calibrate = false
-%s`, exit, password, extra)
+%s`, exit, password, extra))
+}
+
+// startTunnelWith is startTunnel with the whole configuration given.
+func startTunnelWith(t *testing.T, config string) *tunnelRun {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	ph := newPhone(t, ctx)
 	type up struct {
 		s TunnelSettings
 		t *Tunnel
@@ -545,6 +551,72 @@ probe = ["192.0.2.53"]
 		return len(p) > 28 && p[9] == 17 && net.IP(p[12:16]).Equal(net.IPv4(192, 0, 2, 53))
 	}) {
 		t.Fatal("the probe's answer was written to the adapter, for the applications")
+	}
+	if err := r.stop(); err != nil {
+		t.Fatalf("told to stop, the tunnel returned %v", err)
+	}
+}
+
+// A node reached through a chain of relays that carries the session (via in
+// its link): the link's address is the chain's first relay and its via the
+// chain's password, and the session is with the server at the chain's end
+// under the node's own password, which no relay has. A page comes through it
+// as a stream, and the adapter is given the MTU such a session carries.
+func TestANodeIsReachedThroughAChainThatCarriesItsSession(t *testing.T) {
+	const password, chain = "the node's own password, for this test alone", "the chain's password, another one"
+	t.Setenv("TSUBASA_PASSWORD", "")
+	page := strings.Repeat("the page behind the server at the end of the chain. ", 4000)
+	own := ownAddress(t) // the server opens no connection to its own loopback
+	siteLn, err := net.Listen("tcp", net.JoinHostPort(own, "0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	site := &httptest.Server{Listener: siteLn, Config: &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, page) })}}
+	site.Start()
+	defer site.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	listen := func() *net.UDPConn {
+		c, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+		return c
+	}
+	hop := relay.Config{PSK: pskFor(chain), Win: sizing.Window{}, MaxWire: 1452, Policy: sizing.Auto}
+	last, mid, sink := listen(), listen(), listen()
+	carrier, wire := relay.NewCarrier(last, hop)
+	go carrier.Run(ctx)
+	end := relay.Config{PSK: pskFor(password), Win: sizing.Window{}, Policy: sizing.Auto, Streams: true}
+	end.MaxWire, _ = relay.CarriedSizes(0)
+	go relay.NewServer(wire, sink.LocalAddr().(*net.UDPAddr), end).Run(ctx)
+	go relay.NewMiddle(mid, last.LocalAddr().(*net.UDPAddr), hop, hop).Run(ctx)
+
+	node := subscribe.Node{Name: "test", Server: mid.LocalAddr().String(), Password: password, Via: chain}
+	r := startTunnelWith(t, fmt.Sprintf(`
+nodes = [%q]
+active = "test"
+tun-addr = "10.9.0.2/24"
+dns = ["198.51.100.53"]
+window = "none"
+calibrate = false
+
+[route]
+china-direct = false
+
+[names]
+auto = false
+`, node.URI()))
+	if _, want := relay.CarriedSizes(0); r.settings.MTU != want {
+		t.Fatalf("the adapter's MTU: %d, want %d, what a carried session takes in one datagram", r.settings.MTU, want)
+	}
+	if got := r.phone.fetch(t, siteLn.Addr().String()); got != page {
+		t.Fatalf("the page through the chain: %d bytes, want %d", len(got), len(page))
+	}
+	if n := r.directTCP(t); n != 0 {
+		t.Fatalf("%d connections were sent out from here; the page was to come through the chain", n)
 	}
 	if err := r.stop(); err != nil {
 		t.Fatalf("told to stop, the tunnel returned %v", err)

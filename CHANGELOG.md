@@ -5,6 +5,133 @@ the server it connects to need in common is not a release number but the
 tsubasa **wire protocol version** they settle on in the handshake;
 `yamabiko -version` prints both.
 
+## 1.0.0-rc.3 — 2026-12-19
+
+Built against tsubasa 1.0.0-rc.3: a session no longer opens with
+datagrams of one length, and keepalives and calibration keep no fixed beat
+(see tsubasa's changelog). A node reached over UDP or fake-TCP without
+obfuscation is warned about when yamabiko starts or moves to it. Wire protocol
+1, as before: a server of an earlier build still works, but TCP goes to it as
+packets, not as streams, until it is of this build too, and yamabiko's log
+says so (tsubasa's changelog, under *Changed*). From the same changes: with
+`fec.enabled` a path that has lost nothing for long is sent repairs only
+where they cost little, one to a hundred packets of a full stream and none
+of a thin one (`fec.min` is 0 by default; a configuration that names it
+keeps what it names); a
+one-way stream is not taken for a dead path; and when the machine's network
+changes yamabiko has its new session in a second or two, not after five of
+silence.
+
+### New
+
+- **The line's upload speed, told to it** (`max-rate = "30M"`, or *Upload at
+  most* in the panel's settings). What yamabiko sends as streams then never
+  goes above it on the wire, IP and UDP headers counted; below it the rate
+  is found as before. Downloads are the exit's: tsubasa-tun's `-max-rate`.
+  Unset, nothing changes.
+
+- **A node behind a chain of relays, with the session still its own**
+  (`via=` in a node's link). A link may name a chain of relays
+  (`tsubasa-middle`) in place of the server:
+  `tsubasa://own-password@relay.example:15300?via=chain-password#Home`. Its
+  address is the chain's first relay and `via` the chain's password; the
+  session is with the server at the chain's end (an exit of this build, its
+  `-carry-listen`), under the node's own password, which no relay has. The
+  relays carry bytes they cannot read, the exit knows yamabiko by its own
+  password, and TCP goes as streams end to end, where through relays alone
+  it goes as packets; each hop repairs its own loss and has its own look.
+  The adapter's MTU is 1343 where a node has `via` and `tun-mtu` is not set,
+  at the default `mtu`; less with a smaller one.
+  The panel keeps such a node's `via` and has no field for it: add the node
+  as a link. tsubasa's changelog has what was measured, in an emulated
+  chain and over a real one.
+- **The flows that lose least, found each way.** Where an exit listens on a
+  range of ports (`tsubasa-tun -listen :15300-15307`, an exit of this build),
+  yamabiko keeps one flow more than it uses to a port drawn from the range,
+  on trial, and each end moves its traffic to a flow that proves clearly
+  better for its own direction: routers choose a flow's way by its ports,
+  and choose again for the way back. Nothing is set in yamabiko; `paths`
+  is then the most flows that carry traffic each way. What is found belongs
+  to the session, so a hop or a reconnection looks again. tsubasa's changelog
+  has what was measured.
+- **`hop = "10m"`: a new session from fresh ports every so often.** At
+  intervals drawn around the one given, yamabiko leaves its session to an
+  exit for a new one made from new source ports, with a handshake of its own,
+  the new one serving before the old is let go; connections under way go on
+  across it. The panel's settings have the field. With an exit of this build
+  nothing is lost at a hop, in the adapter's packets as in the streams: the
+  exit keeps the old session until it hears yamabiko on the new one, and
+  yamabiko tells it which session the new one takes the place of. An exit
+  older than this loses, in adapter mode, what is sent in the two round trips
+  a session takes to make. tsubasa's changelog has what was measured.
+- **The QUIC look.** `look = "quic"` with `look-name`, in the obfuscation's
+  place and over UDP: a session opens as a browser's HTTP/3 handshake to the
+  named site and every packet after has the form of a QUIC packet. It needs a
+  server of this build run with `-look quic -look-site`. A `tsubasa://` link
+  carries it as `look=quic&sni=NAME`, each node has its own, the node check
+  measures such a node by that handshake, and the panel's settings have both
+  fields. tsubasa's changelog has what was measured and what the look does
+  not do.
+- **Fake-TCP on Windows** (`transport = "faketcp"`), through WinDivert:
+  `WinDivert.dll` and `WinDivert64.sys` (from WinDivert's own release, 2.2.2)
+  go beside `yamabiko.exe`, and yamabiko runs as administrator.
+  `deploy/yamabiko-windows.md` has the steps. On one Windows 11 computer with
+  Secure Boot on it carried 22 to 27 Mbit/s against UDP's 53 to 64 on the same
+  path, which carried plain TCP at about 1: what held it was the path's way
+  with TCP, not the client.
+- **Fake-TCP with a look.** `look = "tls"` with `transport = "faketcp"`: the
+  flow opens as a browser's TLS handshake, its SYN carries a token the exit
+  knows its clients by, and to anyone else the exit's port is closed or, with
+  the exit's `-look-site`, is the site. yamabiko warns at start when a
+  fake-TCP flow would open with bytes that look random (no look, and no
+  `obfs.prefix = "tls"`).
+- **A new session on a port that answers.** With an exit on a range of ports,
+  yamabiko remembers them: when the port its session began on stops answering
+  -- a censor blocks a judged flow's port for some minutes -- the next
+  session goes to a port whose flow carries the traffic, or, after a
+  handshake that is not answered, to the exit's next port. Over fake-TCP too,
+  with an exit of this build on a range.
+
+- **The board draws what each track carried, and each lane to its node.**
+  With several paths, a track's row shows the datagrams it carried over the
+  last two minutes, every track against one scale: which of them has the
+  traffic can be seen, and since when. A lane's row is a line to the node it
+  is set to: whole where the lane is there, in dashes where it waits for the
+  node or is closed. A closed lane says how many packets it has refused.
+
+- **The panel's settings are a form throughout.** The Settings page had
+  the exits, the nodes, the lanes and the rules as lines of text to be
+  written as the file writes them, and a dozen keys were not in it at all.
+  It is now seven sections -- servers, routing, names, adapter or proxy,
+  wire, loss repair, upkeep -- and every key of the file is a control of its
+  kind: a switch, a choice, a number, a length of time with its unit, a list
+  to add to and take from, rows for an exit's name and address, a lane and
+  its server, a range and where it goes. A server is its fields in a dialog
+  (name, address, password, transport, obfuscation or look), and a link
+  pasted in becomes one; a server that is not changed keeps its link as it
+  was written, so that a subscription still knows its own. Keys the form
+  did not have before: the adapter's resolvers, IPv6, the names desk's
+  resolvers, network and time to keep answers, streams, the gateway, the
+  proxy's networks and devices without keys, the loss left after repair and
+  the request for more, the log's detail. The password can be set there,
+  and is never sent to the panel. What the file leaves out is shown as what
+  yamabiko takes in its place, and stays left out until it is changed. A
+  form that could not be read cannot be saved over the file.
+
+### Fixed
+
+- **Streams after the exit restarts.** yamabiko kept its stream connection
+  across a new session to the same exit, which a restarted exit no longer
+  had: every connection through it failed for as long as the exit went on
+  answering. Both ends now see it and start afresh; between two network
+  namespaces requests were answered again 6 s after a restart, where none was
+  in the 150 s after.
+- **A fake-TCP rule left behind on Linux.** yamabiko ended before its
+  fake-TCP wire had closed and taken its firewall rule away; it now waits for
+  its wires, two seconds at most.
+- **A reset from the path no longer ends a fake-TCP flow** unless it is at the
+  very byte expected next, as RFC 5961 has real stacks do.
+
 ## 1.0.0-rc.2.5 — 2026-12-16
 
 The last package before rc.3. It needs tsubasa 1.0.0-rc.2.5 to build; a

@@ -176,7 +176,7 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	if err != nil {
 		return fmt.Errorf("tun-addr: %w", err)
 	}
-	mtu := doc.Int("tun-mtu", 1380)
+	mtu := tunMTU(doc)
 
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()

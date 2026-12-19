@@ -163,8 +163,18 @@ func nodeClient(nb nodeBuild, a *net.UDPAddr, port *relay.TunPort, insecure bool
 		// resolving the name again on a reconnect could give one they do not.
 		return relay.NewStreamPacketClient(port, relay.StreamDialerControl(a.String(), tlsConf, nb.Cfg.Control), nb.Cfg)
 	}
-	if w := relay.ObfsWarning(nb.Cfg.Obfs, a.String()); w != "" {
+	if w := relay.ObfsWarning(nb.Cfg.Obfs || nb.Cfg.Look != "", a.String()); w != "" {
 		log.Printf("yamabiko: %s", w)
+	}
+	if w := relay.FakeTCPWarning(nb.Cfg.Transport, nb.Cfg.Obfs, nb.Cfg.ObfsPrefix, nb.Cfg.Look, a.String()); w != "" {
+		log.Printf("yamabiko: %s", w)
+	}
+	if nb.Via != nil {
+		// The node's wire settings are for the hop to the first relay.
+		hop, inner := nb.Cfg, nb.Cfg
+		hop.PSK = nb.Via
+		inner.MaxWire, _ = relay.CarriedSizes(nb.Cfg.MaxWire)
+		return relay.NewCarriedClientVia(port, []*net.UDPAddr{a}, hop, inner, keepalive)
 	}
 	return relay.NewPacketClient(port, []*net.UDPAddr{a}, nb.Cfg, keepalive)
 }

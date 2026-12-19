@@ -4,6 +4,7 @@ package yamabiko
 
 import (
 	"bytes"
+	"fmt"
 	"testing"
 
 	"github.com/AFK-in-RL/tsubasa/conf"
@@ -117,6 +118,32 @@ func TestApplyNode(t *testing.T) {
 	if c.Cfg.Transport != "auto" {
 		t.Fatalf("C relay transport = %q, want auto", c.Cfg.Transport)
 	}
+
+	// A node with the look: its handshake asks for the node's sni, and nothing
+	// else wraps the wire, whatever the config says of obfuscation.
+	withObfs := base
+	withObfs.Obfs, withObfs.ObfsPrefix = true, "tls"
+	d := applyNode(withObfs, subscribe.Node{Name: "D", Server: "d:443", Transport: "udp", Look: "quic", SNI: "www.example.org"}, global)
+	if d.Cfg.Look != "quic" || d.Cfg.LookName != "www.example.org" || d.Cfg.Obfs || d.UseTCP {
+		t.Fatalf("D: look %q, name %q, obfs %v, tcp %v", d.Cfg.Look, d.Cfg.LookName, d.Cfg.Obfs, d.UseTCP)
+	}
+	if err := d.Cfg.Validate(); err != nil { // the node's key is the global one, and with it the configuration stands
+		t.Fatalf("D's configuration: %v", err)
+	}
+	// Over TCP the look is the TLS one, and the node's sni is the look's name:
+	// no TLS of the client's own is wrapped round the stream.
+	f := applyNode(base, subscribe.Node{Name: "F", Server: "f:443", Transport: "tcp", Look: "tls", SNI: "www.example.org"}, global)
+	if f.Cfg.Look != "tls" || f.Cfg.LookName != "www.example.org" || !f.UseTCP || f.SNI != "" {
+		t.Fatalf("F: look %q, name %q, tcp %v, a TLS name of its own %q", f.Cfg.Look, f.Cfg.LookName, f.UseTCP, f.SNI)
+	}
+	// The look is the node's own: under a config whose exits have it, a node
+	// without it has none.
+	withLook := base
+	withLook.Look, withLook.LookName = "quic", "www.example.org"
+	e := applyNode(withLook, subscribe.Node{Name: "E", Server: "e:15300", Transport: "udp", Obfs: true, ObfsPrefix: "tls"}, global)
+	if e.Cfg.Look != "" || e.Cfg.LookName != "" || !e.Cfg.Obfs {
+		t.Fatalf("E: look %q, name %q, obfs %v; the node has no look and has obfuscation", e.Cfg.Look, e.Cfg.LookName, e.Cfg.Obfs)
+	}
 }
 
 func TestMergeNodeURIs(t *testing.T) {
@@ -132,5 +159,23 @@ func TestMergeNodeURIs(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("merged[%d] = %q, want %q", i, got[i], want[i])
 		}
+	}
+}
+
+// Where a node is behind a chain, the adapter's MTU is what a carried session
+// takes in one datagram of the hop's mtu: smaller with a smaller mtu.
+func TestTheAdapterOfAChainedNodeFollowsTheMTU(t *testing.T) {
+	via := subscribe.Node{Name: "far", Server: "192.0.2.1:15300", Password: "own", Via: "chain"}
+	for _, mtu := range []int{1452, 1280} {
+		doc, err := conf.Parse([]byte(fmt.Sprintf("mtu = %d\nnodes = [%q]\n", mtu, via.URI())))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, want := relay.CarriedSizes(mtu); tunMTU(doc) != want {
+			t.Fatalf("mtu %d: the adapter's MTU is %d, want %d", mtu, tunMTU(doc), want)
+		}
+	}
+	if _, small := relay.CarriedSizes(1280); small >= 1343 {
+		t.Fatalf("a hop of 1280 leaves the adapter %d, no less than at 1452", small)
 	}
 }

@@ -31,6 +31,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"syscall"
@@ -57,12 +58,13 @@ import (
 var knownKeys = map[string]bool{
 	"password": true, "server": true, "tun-addr": true, "tun": true,
 	"tun-mtu": true, "mtu": true, "window": true, "policy": true,
-	"calibrate": true, "pmtu": true, "keepalive": true, "report": true,
-	"autotune": true, "verbose": true, "metrics": true,
+	"calibrate": true, "pmtu": true, "keepalive": true, "report": true, "hop": true,
+	"autotune": true, "verbose": true, "metrics": true, "max-rate": true,
 	"exits": true, "active": true, "control": true, "nodes": true,
 	"fec.enabled": true, "fec.gen": true, "fec.min": true, "fec.target": true, "fec.harq": true,
 	"cc.enabled": true, "cc.compete": true,
 	"obfs.enabled": true, "obfs.prefix": true,
+	"look": true, "look-name": true,
 	"route.china-direct": true, "route.direct": true, "route.rules": true, "route.ipv6": true, "route.split": true,
 	"dns":          true,
 	"apps.enabled": true, "apps.smart-dns": true,
@@ -90,6 +92,25 @@ type prepared struct {
 	activeNode      subscribe.Node
 	haveNode        bool
 	activeNodeBuild nodeBuild
+}
+
+// sendBufferFor is how many bytes a stream may hold unsent in a process whose
+// runtime was told to keep within limit bytes of memory (math.MaxInt64: it
+// was told nothing). A phone's VPN service is told, because the system stops
+// one that holds too much, and GOMEMLIMIT tells any run. An upload is written
+// faster than the path carries, so each stream that uploads holds as much
+// as it may: 8 MB by the stream layer's own setting, which 0 leaves in place.
+// Here it is a thirty-second of the limit, so that eight uploads at once
+// hold a quarter of it between them, and never less than the 64 kB the
+// stream layer is tested with. The rate does not pay for it: over a
+// simulated path of 100 Mbit/s and 160 ms, 96 MB went in 9.2 s with 64 kB,
+// with 1.1 MB and with 8 MB alike.
+func sendBufferFor(limit int64) int {
+	const own = 8 << 20
+	if limit/32 >= own {
+		return 0
+	}
+	return int(max(limit/32, 64<<10))
 }
 
 // prepare checks a configuration and works out what it asks for: the relay's
@@ -143,6 +164,10 @@ func prepare(doc *conf.Doc, verbose bool) (*prepared, error) {
 	if err != nil {
 		return nil, fmt.Errorf("window: %v", err)
 	}
+	maxRate, err := relay.ParseRate(doc.Str("max-rate", ""))
+	if err != nil {
+		return nil, fmt.Errorf("max-rate: %v", err)
+	}
 	pol, err := relay.ParsePolicy(doc.Str("policy", "auto"))
 	if err != nil {
 		return nil, fmt.Errorf("policy: %v", err)
@@ -153,18 +178,25 @@ func prepare(doc *conf.Doc, verbose bool) (*prepared, error) {
 	}
 
 	cfg := relay.Config{
-		PSK: pskFor(pw), Win: win, MaxWire: doc.Int("mtu", 1452), Policy: pol,
+		PSK: pskFor(pw), Win: win, MaxWire: doc.Int("mtu", 1452), Policy: pol, MaxRate: maxRate,
 		Calibrate: doc.Bool("calibrate", true),
-		FEC:       relay.FECConfig{Enabled: doc.Bool("fec.enabled", false), MaxGen: doc.Int("fec.gen", 16), MinRedundancy: doc.Int("fec.min", 1), ResidualTarget: doc.Float("fec.target", 0), HARQ: doc.Bool("fec.harq", true)},
+		FEC:       relay.FECConfig{Enabled: doc.Bool("fec.enabled", false), MaxGen: doc.Int("fec.gen", 16), MinRedundancy: doc.Int("fec.min", 0), ResidualTarget: doc.Float("fec.target", 0), HARQ: doc.Bool("fec.harq", true)},
 		CC:        doc.Bool("cc.enabled", false), CCCompete: doc.Bool("cc.compete", false),
 		Obfs: doc.Bool("obfs.enabled", false), ObfsPrefix: doc.Str("obfs.prefix", "none"),
+		Look: configLook(doc), LookName: configLookName(doc),
 		Reorder:   doc.Bool("reorder", true),
 		Paths:     doc.Int("paths", 1),
+		Hop:       doc.Dur("hop", 0),
 		BlockIPv6: blockIPv6(doc),
 		Transport: relayTransportForYamabiko(tp),
 		Autotune:  doc.Dur("autotune", 0), Report: doc.Dur("report", 0),
 	}
-	cfg.Measure = cfg.CC || cfg.Autotune > 0 || cfg.Report > 0
+	// transport = auto judges UDP by PathStat.Sent: in rc.3 those counts are
+	// kept only when acks are on, so turn them on (paths > 1 does it too).
+	cfg.Measure = cfg.CC || cfg.Autotune > 0 || cfg.Report > 0 || tp == yamabikoTransportAutoTCP
+	// A process told how much memory to keep within holds less of what its
+	// streams have not sent: see sendBufferFor.
+	cfg.StreamSendBuffer = sendBufferFor(debug.SetMemoryLimit(-1))
 	cfg.Calib.DiscoverMTU = doc.Bool("pmtu", true)
 	if verbose || doc.Bool("verbose", false) {
 		cfg.Logger = log.New(log.Writer(), "yamabiko ", log.LstdFlags|log.Lmsgprefix)
@@ -251,10 +283,11 @@ func Main() {
 		log.Fatalf("yamabiko: open TUN (needs root on Linux / Administrator on Windows): %v", err)
 	}
 	defer dev.Close()
-	if err := netcfg.SetupTun(dev.Name(), tunAddr, doc.Int("tun-mtu", 1380)); err != nil {
+	mtu := tunMTU(doc)
+	if err := netcfg.SetupTun(dev.Name(), tunAddr, mtu); err != nil {
 		log.Fatalf("yamabiko: configure %s: %v", dev.Name(), err)
 	}
-	log.Printf("yamabiko: %s up, addr %s mtu %d", dev.Name(), tunAddr, doc.Int("tun-mtu", 1380))
+	log.Printf("yamabiko: %s up, addr %s mtu %d", dev.Name(), tunAddr, mtu)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -293,7 +326,7 @@ func Main() {
 			// Native "direct" engine: a gVisor netstack terminates direct flows
 			// and re-dials them out the physical NIC, bypassing the TUN.
 			if idx, name := physIdx, physName; idx > 0 {
-				ns, nserr := netstack.New(uint32(doc.Int("tun-mtu", 1380)),
+				ns, nserr := netstack.New(uint32(mtu),
 					netstack.NewBoundDialer(idx, name),
 					func(p []byte) error { _, e := dev.Write(p); return e })
 				if nserr != nil {
@@ -390,7 +423,7 @@ func Main() {
 	// echoed datagrams lost against none in the tunnel).
 	streamsTCP, streamsUDP := doc.Bool("streams.tcp", true), doc.Bool("streams.udp", false)
 	streams := newStreamRouter(nil, streamsTCP, streamsUDP)
-	streamEngine, err := netstack.New(uint32(doc.Int("tun-mtu", 1380)), streams,
+	streamEngine, err := netstack.New(uint32(mtu), streams,
 		func(p []byte) error { _, e := dev.Write(p); return e })
 	if err != nil {
 		log.Fatalf("yamabiko: stream engine: %v", err)
@@ -433,7 +466,10 @@ func Main() {
 	var client relay.Transport
 	started := false                             // the auto case calls Start() itself (to detect UDP failure)
 	if !haveNode && tp != yamabikoTransportTCP { // a node's client says so itself (nodeClient)
-		if w := relay.ObfsWarning(cfg.Obfs, addrs[0].String()); w != "" {
+		if w := relay.ObfsWarning(cfg.Obfs || cfg.Look != "", addrs[0].String()); w != "" {
+			log.Printf("yamabiko: %s", w)
+		}
+		if w := relay.FakeTCPWarning(cfg.Transport, cfg.Obfs, cfg.ObfsPrefix, cfg.Look, addrs[0].String()); w != "" {
 			log.Printf("yamabiko: %s", w)
 		}
 	}
@@ -606,6 +642,7 @@ func Main() {
 	}
 
 	<-ctx.Done()
+	waitWires(live.transports()...)
 }
 
 // parseExits builds the ordered exit list from the config: either `exits`
@@ -775,6 +812,25 @@ func parseYamabikoTransport(raw string) (string, error) {
 	default:
 		return "", fmt.Errorf("invalid transport %q (want udp, tcp, auto, faketcp, or faketcp-auto)", raw)
 	}
+}
+
+// configLook is the config's look: "quic", or "" for none (which may be written
+// "none", as the panel's form does).
+func configLook(d *conf.Doc) string {
+	if v := strings.ToLower(strings.TrimSpace(d.Str("look", ""))); v != "none" {
+		return v
+	}
+	return ""
+}
+
+// configLookName is the server name the config's look asks for. Without a look
+// there is none, whatever the file keeps under look-name: the panel's form
+// leaves what was typed there when the look is turned off.
+func configLookName(d *conf.Doc) string {
+	if configLook(d) == "" {
+		return ""
+	}
+	return strings.TrimSpace(d.Str("look-name", ""))
 }
 
 func relayTransportForYamabiko(tp string) string {

@@ -27,7 +27,21 @@ the node it is set to, whether it is in service, closed because that node has
 not answered, or still at its last node while the new one is awaited, the loss
 its node's session sees, and a choice of the node to set it to. The Names page
 offers the lanes beside direct, proxy and block in a rule's choice and says
-which lane a name took. The form has the lanes, one `name = node` to a line.
+which lane a name took.
+
+The **Settings** page is the configuration as a form, in seven sections:
+servers, routing, names, adapter or proxy, wire, loss repair, upkeep. Every
+setting the file has is in it, as the control its kind of value takes: a
+switch, a choice, a number, a length of time as a number and its unit, a list
+to add to and take from, rows for what comes in pairs (an exit's name and
+address, a lane and its server, a range and where it goes). A server is
+edited as its fields, not as its link, and a link pasted in becomes one. What
+the file leaves out is shown as what the program takes in its place and stays
+left out until it is changed. The password is set by typing one and is never
+shown. What yamabiko will not take is said in its own words before anything
+is written. **Raw TOML** on the same page is the file itself.
+
+![The settings page](docs/settings.png)
 
 The pictures here are drawn by the tests from made-up data:
 
@@ -70,8 +84,8 @@ in its TOML:
 
 ```toml
 control = "127.0.0.1:9301"
-exits   = ["tokyo=landing.example:15300", "osaka=backup.example:15300"]
-active  = "tokyo"
+exits   = ["main=landing.example:15300", "backup=backup.example:15300"]
+active  = "main"
 ```
 
 Then this app shows the live path (RTT / bandwidth / loss / window / per-hop /
