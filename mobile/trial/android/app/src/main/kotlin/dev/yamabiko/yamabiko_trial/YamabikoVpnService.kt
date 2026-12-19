@@ -54,6 +54,9 @@ class YamabikoVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.getBooleanExtra(EXTRA_STOP, false) == true) {
             Log.i(TAG, "stop requested")
+            // Told apart from the tunnel ending by itself: the app reads this
+            // back (takeUserStop) and shows "stopped", not an error.
+            System.setProperty(PROP_USER_STOP, "1")
             stopping = true
             tearDown()
             try {
@@ -71,6 +74,7 @@ class YamabikoVpnService : VpnService() {
         }
         starting = true
         stopping = false
+        System.setProperty(PROP_USER_STOP, "0")
         // Android 8+ shuts a VPN app down once it leaves the foreground
         // unless the service promotes itself to a foreground service (from
         // Android 14 with a declared type: specialUse, subtype vpn).
@@ -179,6 +183,7 @@ class YamabikoVpnService : VpnService() {
                 if (running && !mobile.Mobile.tunnelRunning()) {
                     Log.w(TAG, "the core ended: ${mobile.Mobile.tunnelLastError()}")
                     if (!stopping) {
+                        System.setProperty(PROP_USER_STOP, "0")
                         tearDown()
                         try {
                             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -354,6 +359,7 @@ class YamabikoVpnService : VpnService() {
 
     override fun onRevoke() {
         stopping = true
+        System.setProperty(PROP_USER_STOP, "0")
         tearDown()
         try {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -418,11 +424,22 @@ class YamabikoVpnService : VpnService() {
                 Intent(this, MainActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
+            // The drop-down card carries its own way out, so the tunnel can be
+            // lowered without opening the app.
+            val stop = PendingIntent.getService(
+                this,
+                1,
+                Intent(this, YamabikoVpnService::class.java)
+                    .setAction(ACTION_STOP)
+                    .putExtra(EXTRA_STOP, true),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
             val n = builder
                 .setSmallIcon(android.R.drawable.ic_lock_lock)
                 .setContentTitle("Yamabiko")
                 .setContentText("隧道运行中")
                 .setContentIntent(open)
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "断开", stop)
                 .setOngoing(true)
                 .build()
             if (Build.VERSION.SDK_INT >= 34) {
@@ -440,10 +457,14 @@ class YamabikoVpnService : VpnService() {
         private const val NOTIF_ID = 31980
         private const val EXTRA_CONFIG = "config"
         private const val EXTRA_STOP = "stop"
+        private const val ACTION_STOP = "dev.yamabiko.yamabiko_trial.action.STOP"
         private const val V6_ADDR = "fd79:616d:6162::2"
 
         /** Set by the service (same process) once establish() returned. */
         const val PROP_VPN_OURS = "yamabiko.vpn.ours"
+
+        /** "1" while the tunnel was lowered by the stop action (notification). */
+        const val PROP_USER_STOP = "yamabiko.vpn.userstop"
 
         /** The last teardown's native stop; a new start waits it out (shared across instances). */
         @Volatile private var teardown: Thread? = null

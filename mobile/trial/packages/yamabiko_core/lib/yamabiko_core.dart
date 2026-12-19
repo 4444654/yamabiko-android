@@ -54,6 +54,11 @@ class YamabikoCore {
   static Future<bool> vpnActive() async =>
       await _channel.invokeMethod<bool>('vpnActive') ?? false;
 
+  /// Whether the tunnel was just lowered by the notification's 断开 action;
+  /// true only once (the answer is cleared as it is read).
+  static Future<bool> takeUserStop() async =>
+      await _channel.invokeMethod<bool>('takeUserStop') ?? false;
+
   /// The rule book's date and size: `"2026-12-17|8796"` (date `|` count).
   static Future<String> chnrouteInfo() async =>
       await _channel.invokeMethod<String>('chnrouteInfo') ?? '';

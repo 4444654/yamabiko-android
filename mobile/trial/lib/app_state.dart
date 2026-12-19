@@ -300,6 +300,13 @@ class AppState extends ChangeNotifier {
     try {
       await YamabikoCore.stopVpn();
     } catch (_) {}
+    _settleStopped();
+    notifyListeners();
+  }
+
+  /// A tunnel lowered on purpose (the app's button or the notification's 断开
+  /// action): everything back to what it was before connecting, no error kept.
+  void _settleStopped() {
     conn = ConnState.stopped;
     connectedAt = null;
     switchingTo = '';
@@ -314,7 +321,6 @@ class AppState extends ChangeNotifier {
     downKbps = 0;
     upKbps = 0;
     speedHistory.clear();
-    notifyListeners();
   }
 
   Future<void> restart() async {
@@ -764,12 +770,23 @@ class AppState extends ChangeNotifier {
         try {
           err = await YamabikoCore.lastError();
         } catch (_) {}
+        // The notification's 断开 action lowers the tunnel without the app
+        // knowing: take that as a stop by the user, not as a tunnel failure.
+        var byUser = false;
+        try {
+          byUser = await YamabikoCore.takeUserStop();
+        } catch (_) {}
         _stopPolling();
         _stopHop();
         _vpnExpected = false;
         try {
           await YamabikoCore.stopVpn();
         } catch (_) {}
+        if (byUser) {
+          _settleStopped();
+          notifyListeners();
+          return;
+        }
         conn = ConnState.error;
         paths = const [];
         lastError = err.isNotEmpty ? _cleanError(err) : '连接已断开';
@@ -784,12 +801,23 @@ class AppState extends ChangeNotifier {
       try {
         final v = await YamabikoCore.vpnActive();
         if (!v) {
+          // The notification's 断开 action also lands here, between the
+          // adapter coming down and the core reporting it: a stop, not a fault.
+          var byUser = false;
+          try {
+            byUser = await YamabikoCore.takeUserStop();
+          } catch (_) {}
           _stopPolling();
           _stopHop();
           _vpnExpected = false;
           try {
             await YamabikoCore.stopVpn();
           } catch (_) {}
+          if (byUser) {
+            _settleStopped();
+            notifyListeners();
+            return;
+          }
           conn = ConnState.error;
           paths = const [];
           lastError = '系统 VPN 已断开 —— 再点「连接」重试';
