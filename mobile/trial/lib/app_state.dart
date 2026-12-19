@@ -88,6 +88,10 @@ class AppState extends ChangeNotifier {
 
   // ---- metrics ----
   StatsSnapshot? stats;
+
+  /// The default lane's transport as the core reports it: "udp" or "tcp"
+  /// (the TCP/TLS stream transport = auto falls back to). Empty: unknown.
+  String wireTransport = '';
   List<PathStat> paths = const []; // multi-path session paths (control /status)
   TrafficSnapshot? traffic; // the day's ledger (control /traffic)
   int _trafficTick = 0;
@@ -879,6 +883,9 @@ class AppState extends ChangeNotifier {
             final m = jsonDecode(body);
             if (m is Map) {
               activeNow = m['active'] as String?;
+              if (m['transport'] is String) {
+                wireTransport = m['transport'] as String;
+              }
               if (m['stats'] is Map) {
                 s = StatsSnapshot.tryDecode(jsonEncode(m['stats']));
               }

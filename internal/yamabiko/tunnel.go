@@ -156,9 +156,9 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 		return err
 	}
 	switch pre.tp {
-	case yamabikoTransportUDP, yamabikoTransportTCP:
+	case yamabikoTransportUDP, yamabikoTransportTCP, yamabikoTransportAutoTCP:
 	default:
-		return fmt.Errorf("transport = %q is not available where the adapter is the system's: udp or tcp", pre.tp)
+		return fmt.Errorf("transport = %q is not available where the adapter is the system's: udp, tcp or auto", pre.tp)
 	}
 	split, err := parseRouteSplit(doc.Str("route.split", ""))
 	if err != nil {
@@ -322,24 +322,63 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	clientCtx, stopFirst := context.WithCancel(ctx)
 	keepalive := doc.Dur("keepalive", 15*time.Second)
 	insecure := doc.Bool("tcp-insecure", false)
+	var tlsConf *tls.Config
+	if sni := strings.TrimSpace(doc.Str("tcp-sni", "")); sni != "" {
+		tlsConf = streamconn.ClientTLSConfig(sni, insecure)
+	}
+	mkUDP := func(p *relay.TunPort) relay.Transport {
+		return relay.NewPacketClient(p, addrs, cfg, keepalive)
+	}
+	mkTCP := func(p *relay.TunPort) relay.Transport {
+		return relay.NewStreamPacketClient(p, relay.StreamDialer(addrs[0].String(), tlsConf), cfg)
+	}
+	// transport = auto: UDP first, TCP/TLS when UDP does not answer; the
+	// watcher below then moves between them as the path says.
+	auto := pre.tp == yamabikoTransportAutoTCP && !haveNode
 	var client relay.Transport
+	started := false
 	switch {
 	case haveNode:
 		client = nodeClient(activeNodeBuild, addrs[0], port, insecure, keepalive)
 		exitNames = []string{activeNode.Name}
 		log.Printf("yamabiko: node %q via %s (tcp=%v obfs=%v)", activeNode.Name, activeNodeBuild.Addr, activeNodeBuild.UseTCP, activeNodeBuild.Cfg.Obfs)
-	case pre.tp == yamabikoTransportTCP:
-		var tlsConf *tls.Config
-		if sni := strings.TrimSpace(doc.Str("tcp-sni", "")); sni != "" {
-			tlsConf = streamconn.ClientTLSConfig(sni, insecure)
+	case auto:
+		started = true
+		udp := mkUDP(port)
+		udpCtx, udpCancel := context.WithCancel(clientCtx)
+		defer udpCancel() // ends with the tunnel; a success keeps it running
+		udpDone := make(chan error, 1)
+		go func() { udpDone <- udp.Start(udpCtx) }()
+		select {
+		case err := <-udpDone:
+			if err != nil {
+				udpCancel()
+				stopFirst()
+				return err
+			}
+			client = udp
+			log.Printf("yamabiko: transport=auto -> UDP up -> %s", addrs[0])
+		case <-time.After(autoUDPTimeout):
+			udpCancel()
+			<-udpDone
+			tcp := mkTCP(port)
+			if err := tcp.Start(clientCtx); err != nil {
+				stopFirst()
+				return fmt.Errorf("transport=auto: UDP timed out and TCP/TLS: %v", err)
+			}
+			client = tcp
+			log.Printf("yamabiko: transport=auto -> UDP timed out, using TCP/TLS (tls=%v) -> %s", tlsConf != nil, addrs[0])
 		}
-		client = relay.NewStreamPacketClient(port, relay.StreamDialer(addrs[0].String(), tlsConf), cfg)
+	case pre.tp == yamabikoTransportTCP:
+		client = mkTCP(port)
 	default:
-		client = relay.NewPacketClient(port, addrs, cfg, keepalive)
+		client = mkUDP(port)
 	}
-	if err := client.Start(clientCtx); err != nil {
-		stopFirst()
-		return err
+	if !started {
+		if err := client.Start(clientCtx); err != nil {
+			stopFirst()
+			return err
+		}
 	}
 	live := newMovingTunnel(ctx, mux, client, port, stopFirst, movingParts{
 		doc: doc, cfg: cfg, nodes: nodes, haveNode: haveNode, active: exitNames[0],
@@ -347,6 +386,9 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 		hosts: func() *netcfg.HostRoutes { return nil }, systemAdapter: true,
 	})
 	streams.setOpener(live)
+	if auto {
+		go autoTransport(ctx, autoParts{live: live, udp: mkUDP, tcp: mkTCP})
+	}
 	if len(lanes) > 0 {
 		_, routing, _ := laneRoutingOf(doc, desk) // validated by prepare
 		if desk != nil {

@@ -147,6 +147,20 @@ void main() {
         RegExp(r'exits = \["n~1=198\.51\.100\.10:\d+", ').hasMatch(spread),
         isTrue,
       );
+      // 自动: UDP first, TCP/TLS when UDP does not answer — the core's auto.
+      expect(one, contains('transport = "auto"'));
+      expect(
+        buildConfig(
+          const NodeConfig(
+            name: 'n',
+            server: 'h:15300',
+            password: 'p',
+            transport: 'udp',
+          ),
+          split: SplitMode.rule,
+        ),
+        contains('transport = "udp"'),
+      );
     });
   });
 

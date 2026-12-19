@@ -309,7 +309,7 @@ func TestRunTunnelRefusesWhatItCannotDo(t *testing.T) {
 	const head = "exits = [\"a=192.0.2.1:9000\"]\npassword = \"x\"\ntun-addr = \"10.9.0.2/24\"\n"
 	for _, bad := range []struct{ name, text, want string }{
 		{"the proxy mode", head + "socks-listen = \"127.0.0.1:39999\"\n", "socks-listen"},
-		{"a transport under TCP headers", head + "transport = \"faketcp\"\n", "udp or tcp"},
+		{"a transport under TCP headers", head + "transport = \"faketcp\"\n", "udp, tcp or auto"},
 		{"rules by application", head + "[apps]\nenabled = true\ndirect = [\"a.exe\"]\n", "[apps]"},
 		{"an address rule for an application's group", head + "[route]\nrules = [\"cidr,8.8.8.0/24,smart\"]\n", "direct or names a lane"},
 		{"a split that is neither", head + "[route]\nsplit = \"both\"\n", "route.split"},

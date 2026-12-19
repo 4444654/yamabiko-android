@@ -169,6 +169,9 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 			"exits":   exits,
 			"stats":   metrics.Snapshot(cli.Stats(), cli.Hops()),
 		}
+		if tn, ok := cli.(interface{ TransportName() string }); ok {
+			m["transport"] = tn.TransportName() // udp, or tcp while on the stream
+		}
 		if p, ok := cli.(interface{ Paths() []link.PathStat }); ok {
 			if paths := p.Paths(); len(paths) > 1 {
 				m["paths"] = pathsJSON(paths)

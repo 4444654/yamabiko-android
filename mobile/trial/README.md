@@ -30,7 +30,10 @@ gomobile-bound Go core and adds two things the iOS trial does not have:
   and a `tsubasa://` share-link parser (`lib/models.dart`), rule/global
   split, theme (自动 / 浅色 / 深色 + seven accent palettes, Nozomi's navy blue
   the default; flat Material surfaces by default, the frosted glass is
-  设置 → 设计参数 → 玻璃材质), the chnRoute rule book's date and size with
+  设置 → 设计参数 → 玻璃材质), 传输「自动」: UDP first, the TCP/TLS stream
+  when UDP does not come up in 8 s or carries nothing back while sending, and
+  back to UDP when a 30 s probe gets through (`internal/yamabiko/autotransport.go`),
+  the chnRoute rule book's date and size with
   立即更新 (Loyalsoldier/geoip cn.txt, 4,139 IPv4 CIDRs, refreshed every 7
   days; `mobile/chnroute.go`) and the 诊断日志 page. Per-app routing
   (设置 → 分应用代理, `lib/pages/per_app_page.dart`): 不启用 / 仅选中 / 排除选中
