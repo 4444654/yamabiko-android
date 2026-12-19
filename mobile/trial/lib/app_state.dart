@@ -32,6 +32,10 @@ class LossSample {
   const LossSample(this.at, this.recovered, this.delivered);
 }
 
+/// How much [cur] adds on [prev]; a counter below the last reading is a new
+/// client's counter (an exit move), so it starts from zero.
+int _delta(int cur, int prev) => cur >= prev ? cur - prev : cur;
+
 enum ConnState { stopped, starting, connected, error }
 
 class AppState extends ChangeNotifier {
@@ -75,6 +79,14 @@ class AppState extends ChangeNotifier {
   bool _vpnExpected = false;
   int _lastBytesUp = 0;
   int _lastBytesDown = 0;
+  // The run page's 累计 counters come from these totals rather than the
+  // snapshot: an exit move (端口跳跃) builds a new client in the core and its
+  // counters start from zero again (see MetricTotals).
+  final MetricTotals totals = MetricTotals();
+  int get totalBytesUp => totals.bytesUp;
+  int get totalBytesDown => totals.bytesDown;
+  int get totalDelivered => totals.delivered;
+  int get totalRecovered => totals.recovered;
   DateTime? _lastSample;
   bool _polling = false;
 
@@ -482,11 +494,15 @@ class AppState extends ChangeNotifier {
     }
 
     final now = DateTime.now();
-    if (_lastSample != null && _lastBytesUp > 0 || _lastBytesDown > 0) {
-      final dt = now.difference(_lastSample ?? now).inMilliseconds / 1000.0;
+    // Fold the snapshot into the running totals. A counter below the last one
+    // is a fresh client in the core (an exit move through /switch), whose
+    // value is what it has counted so far -- not a counter running backwards.
+    totals.fold(s);
+    if (_lastSample != null) {
+      final dt = now.difference(_lastSample!).inMilliseconds / 1000.0;
       if (dt > 0.2) {
-        final dUp = (s.bytesUp - _lastBytesUp).clamp(0, 1 << 40);
-        final dDown = (s.bytesDown - _lastBytesDown).clamp(0, 1 << 40);
+        final dUp = _delta(s.bytesUp, _lastBytesUp).clamp(0, 1 << 40);
+        final dDown = _delta(s.bytesDown, _lastBytesDown).clamp(0, 1 << 40);
         // smooth toward the new instant value rather than jumping
         final newUp = dUp * 8 / 1000 / dt;
         final newDown = dDown * 8 / 1000 / dt;
@@ -504,7 +520,7 @@ class AppState extends ChangeNotifier {
     _lastBytesDown = s.bytesDown;
     _lastSample = now;
     stats = s;
-    lossHistory.add(LossSample(now, s.recovered, s.delivered));
+    lossHistory.add(LossSample(now, totalRecovered, totalDelivered));
     lossHistory.removeWhere(
       (e) => now.difference(e.at) > const Duration(seconds: 61),
     );
@@ -515,6 +531,7 @@ class AppState extends ChangeNotifier {
     lossHistory.clear();
     _lastBytesUp = 0;
     _lastBytesDown = 0;
+    totals.reset();
     _lastSample = null;
     downKbps = 0;
     upKbps = 0;

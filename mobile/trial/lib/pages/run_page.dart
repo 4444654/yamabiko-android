@@ -313,28 +313,35 @@ class _LossCard extends StatelessWidget {
       publicLoss = '${worst.toStringAsFixed(2)}%';
     }
 
-    final delivered = st?.delivered ?? 0;
-    final recoveredPkts = st?.recovered ?? 0;
+    final delivered = st != null ? s.totalDelivered : 0;
+    final recoveredPkts = st != null ? s.totalRecovered : 0;
     final recovered = st != null
         ? (delivered > 0
               ? '${(recoveredPkts * 100 / delivered).toStringAsFixed(1)}%'
               : '0.0%')
         : '--';
-    final residual = st != null ? '${st.lossPct.toStringAsFixed(2)}%' : '--';
-    final residualOk = st != null && st.lossPct <= 0.1;
+    // 应用层残余: what the application still loses after FEC put the
+    // reconstructed datagrams back: the channel's loss less the share FEC won
+    // back. Without repairs it equals the channel loss.
+    final masked = delivered > 0 ? recoveredPkts * 100 / delivered : 0.0;
+    final residualPct = ((st?.lossPct ?? 0) - masked).clamp(0.0, 100.0);
+    final residual = st != null ? '${residualPct.toStringAsFixed(2)}%' : '--';
+    final residualOk = st != null && residualPct <= 0.1;
 
     // The header note: a 60-second window once there is one, the running
-    // total before that.
+    // total before that. Both come from the app's accumulated counters, which
+    // keep counting across exit moves.
     String note;
     if (st == null) {
       note = '未连接';
     } else if (s.uptime.inSeconds >= 60 && s.lossHistory.length >= 2) {
       final first = s.lossHistory.first;
-      final dR = (st.recovered - first.recovered).clamp(0, 1 << 30);
-      final dD = (st.delivered - first.delivered).clamp(0, 1 << 30);
-      note = '60s Δ$dR/$dD';
+      final dR = (s.totalRecovered - first.recovered).clamp(0, 1 << 30);
+      final dD = (s.totalDelivered - first.delivered).clamp(0, 1 << 30);
+      note = '60s Δ${formatCount(dR)}/${formatCount(dD)}';
     } else {
-      note = '累计 ${st.recovered}/${st.delivered}';
+      note =
+          '累计 ${formatCount(s.totalRecovered)}/${formatCount(s.totalDelivered)}';
     }
 
     final score = st != null ? '${st.score} 分' : '-- 分';
@@ -358,7 +365,7 @@ class _LossCard extends StatelessWidget {
                 child: MetricTile(
                   'FEC 补回',
                   value: recovered,
-                  sub: '$recoveredPkts 包',
+                  sub: '${formatCount(recoveredPkts)} 包',
                 ),
               ),
               const SizedBox(width: 10),
@@ -501,9 +508,11 @@ class _StatsRow extends StatelessWidget {
     final pmtu = st != null && st.maxWire > 0
         ? 'PMTU ${st.maxWire} B'
         : 'PMTU -- B';
-    final down = st != null ? formatBytes(st.bytesDown) : '0 B';
-    final up = st != null ? formatBytes(st.bytesUp) : '0 B';
-    final downSub = st != null ? '交付 ${st.delivered} 包' : '未运行';
+    final down = st != null ? formatBytes(s.totalBytesDown) : '0 B';
+    final up = st != null ? formatBytes(s.totalBytesUp) : '0 B';
+    final downSub = st != null
+        ? '交付 ${formatCount(s.totalDelivered)} 包'
+        : '未运行';
     final upSub = st != null ? '运行 ${s.uptime.inSeconds}s' : '未运行';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),

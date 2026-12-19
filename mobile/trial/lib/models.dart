@@ -366,3 +366,54 @@ class StatsSnapshot {
     return null;
   }
 }
+
+/// Running totals of the core's counters that survive the core starting a new
+/// client: an exit move (端口跳跃) through /switch builds a fresh client whose
+/// byte and packet counters begin at zero, which is a reset to carry over and
+/// not counters running backwards. A value below the last one is read as what
+/// the new counter has counted so far.
+class MetricTotals {
+  int bytesUp = 0;
+  int bytesDown = 0;
+  int delivered = 0;
+  int recovered = 0;
+  int _lastUp = 0;
+  int _lastDown = 0;
+  int _lastDelivered = 0;
+  int _lastRecovered = 0;
+  bool _haveBase = false;
+
+  /// Fold one snapshot into the totals.
+  void fold(StatsSnapshot s) {
+    if (!_haveBase) {
+      bytesUp = s.bytesUp;
+      bytesDown = s.bytesDown;
+      delivered = s.delivered;
+      recovered = s.recovered;
+      _haveBase = true;
+    } else {
+      bytesUp += _since(s.bytesUp, _lastUp);
+      bytesDown += _since(s.bytesDown, _lastDown);
+      delivered += _since(s.delivered, _lastDelivered);
+      recovered += _since(s.recovered, _lastRecovered);
+    }
+    _lastUp = s.bytesUp;
+    _lastDown = s.bytesDown;
+    _lastDelivered = s.delivered;
+    _lastRecovered = s.recovered;
+  }
+
+  void reset() {
+    bytesUp = 0;
+    bytesDown = 0;
+    delivered = 0;
+    recovered = 0;
+    _lastUp = 0;
+    _lastDown = 0;
+    _lastDelivered = 0;
+    _lastRecovered = 0;
+    _haveBase = false;
+  }
+
+  static int _since(int cur, int prev) => cur >= prev ? cur - prev : cur;
+}

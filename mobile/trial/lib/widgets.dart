@@ -490,6 +490,20 @@ String formatBytes(int bytes) {
   return '${(bytes / 1024 / 1024 / 1024).toStringAsFixed(2)} GB';
 }
 
+/// A plain count with the suffix iOS uses on its run page: 999 -> "999",
+/// 444839 -> "444.8K", 1234567 -> "1.2M". One decimal, and no trailing ".0".
+String formatCount(int n) {
+  if (n < 1000) return '$n';
+  String one(double v, String unit) {
+    final s = v.toStringAsFixed(1);
+    return '${s.endsWith('.0') ? s.substring(0, s.length - 2) : s}$unit';
+  }
+
+  if (n < 1000000) return one(n / 1000, 'K');
+  if (n < 1000000000) return one(n / 1000000, 'M');
+  return one(n / 1000000000, 'G');
+}
+
 /// Formats a rate in kbps as e.g. "0 Kbps" / "1.2 Mbps".
 String formatRate(double kbps) {
   if (kbps >= 1000) return '${(kbps / 1000).toStringAsFixed(1)} Mbps';
