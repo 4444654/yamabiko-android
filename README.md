@@ -2,7 +2,7 @@
 
 基于 [yamabiko](https://github.com/AFK-in-RL/yamabiko) 的安卓客户端。Flutter 界面 + Kotlin `VpnService`：TUN 的每个包直接送进 gomobile 绑定的 Go 核心（`mobile.StartTunnel` / `PacketFlow`），不经过 tun2socks，也没有本地 SOCKS 中转。
 
-![仪表盘](docs/screenshots/dashboard.png)
+![仪表盘](docs/screenshots/app-dashboard.png)
 
 ## 能做什么
 
@@ -19,9 +19,9 @@
 
 | 仪表盘 | 流量 |
 | --- | --- |
-| ![仪表盘](docs/screenshots/dashboard.png) | ![流量](docs/screenshots/traffic.png) |
+| ![仪表盘](docs/screenshots/app-dashboard.png) | ![流量](docs/screenshots/app-traffic.png) |
 | **代理** | **设置** |
-| ![代理](docs/screenshots/nodes.png) | ![设置](docs/screenshots/settings.png) |
+| ![代理](docs/screenshots/app-nodes.png) | ![设置](docs/screenshots/app-settings.png) |
 
 ## 下载安装
 
