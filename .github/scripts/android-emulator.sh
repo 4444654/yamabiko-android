@@ -46,13 +46,24 @@ flutter test integration_test/tunnel_test.dart -d emulator-5554 \
   --dart-define=PAGE="$PAGE" \
   --dart-define=PAGE_BYTES=262144 > "$RUNNER_TEMP/tunnel-test.log" 2>&1 &
 TEST_PID=$!
+
+# Where the tunnel is up is read off logcat, not the test's own print: when
+# the test's stdout is a file it can be buffered until the test ends, which
+# would hold the page back until its 120-second wait has already failed.
+# The service logs "tunnel up" the moment establish() returns.
+adb logcat -c 2>/dev/null || true
+UP=0
 for _ in $(seq 1 240); do
-  grep -q TUNNEL_UP "$RUNNER_TEMP/tunnel-test.log" 2>/dev/null && break
+  if adb logcat -d -s YamabikoVpn:* 2>/dev/null | grep -q "tunnel up"; then
+    UP=1
+    break
+  fi
+  grep -q TUNNEL_UP "$RUNNER_TEMP/tunnel-test.log" 2>/dev/null && { UP=1; break; }
   kill -0 $TEST_PID 2>/dev/null || break
   sleep 1
 done
 kill $GRANT_PID 2>/dev/null || true
-if ! grep -q TUNNEL_UP "$RUNNER_TEMP/tunnel-test.log" 2>/dev/null; then
+if [ "$UP" != 1 ]; then
   cat "$RUNNER_TEMP/tunnel-test.log"
   adb logcat -d -s YamabikoVpn:* YamabikoCore:* 2>/dev/null | tail -120 || true
   exit 1
