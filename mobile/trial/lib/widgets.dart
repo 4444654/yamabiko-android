@@ -8,42 +8,6 @@ import 'glass.dart';
 import 'models.dart';
 import 'theme.dart';
 
-/// The status pill beside a node name: 「● 已连接」 / 「• 未连接」.
-class StatusBadge extends StatelessWidget {
-  final ConnState state;
-  const StatusBadge(this.state, {super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final connected = state == ConnState.connected;
-    final starting = state == ConnState.starting;
-    final label = connected ? '● 已连接' : (starting ? '● 连接中…' : '• 未连接');
-    final color = connected
-        ? YamabikoColors.green
-        : (starting ? YamabikoColors.orange : YamabikoColors.greyText);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: connected
-            ? YamabikoColors.greenSoft
-            : (starting
-                  ? YamabikoColors.orangeSoft
-                  : (dark ? YamabikoColors.tileDark : YamabikoColors.tile)),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: color,
-        ),
-      ),
-    );
-  }
-}
-
 /// A page's big title with an optional trailing widget (e.g. the moon).
 class PageHeader extends StatelessWidget {
   final String title;

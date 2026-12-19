@@ -11,8 +11,14 @@ import android.net.VpnService
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.graphics.Bitmap
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.graphics.drawable.toBitmap
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -36,6 +42,8 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
     @Volatile private var vpnRunning = false
     private var pendingVpn: MethodChannel.Result? = null
     private var pendingConfig: String = ""
+    private var pendingPerAppMode: String = ""
+    private var pendingPerApp: ArrayList<String> = arrayListOf()
 
     private val activityListener = PluginRegistry.ActivityResultListener { requestCode, resultCode, intent ->
         if (requestCode == REQ_VPN) {
@@ -48,8 +56,10 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
                     // is established once it has come up (StartTunnel waits
                     // up to twenty seconds).
                     val config = pendingConfig
+                    val mode = pendingPerAppMode
+                    val apps = pendingPerApp
                     Thread {
-                        launchVpnService(config)
+                        launchVpnService(config, mode, apps)
                         val err = waitTunnelUp(25000)
                         main.post { if (err == null) res.success(true) else res.error("core", err, null) }
                     }.start()
@@ -169,6 +179,12 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
                 result.success(null)
             }
             "installApk" -> installApk(call.arguments as? String ?: "", result)
+            "listApps" -> {
+                Thread {
+                    val out = listApps()
+                    main.post { result.success(out) }
+                }.start()
+            }
             else -> result.notImplemented()
         }
     }
@@ -177,8 +193,22 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
         // arg: the tunnel-mode configuration (yamabiko's TOML with tun-addr
         // and no socks-listen). The service starts the core in its adapter
         // mode and raises the system VPN on what the core says it needs.
-        val config = call.arguments as? String ?: ""
+        val args = call.arguments
+        val config: String
+        val perAppMode: String
+        val perApp: ArrayList<String>
+        if (args is Map<*, *>) {
+            config = args["config"] as? String ?: ""
+            perAppMode = args["perAppMode"] as? String ?: ""
+            perApp = (args["perApp"] as? List<*>)?.map { it.toString() }?.toCollection(ArrayList()) ?: arrayListOf()
+        } else {
+            config = args as? String ?: ""
+            perAppMode = ""
+            perApp = arrayListOf()
+        }
         pendingConfig = config
+        pendingPerAppMode = perAppMode
+        pendingPerApp = perApp
         val ctx = appContext
         if (ctx == null) {
             result.error("core", "no application context", null)
@@ -193,7 +223,7 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
         if (prepare == null) {
             // already granted
             Thread {
-                launchVpnService(config)
+                launchVpnService(config, perAppMode, perApp)
                 val err = waitTunnelUp(25000)
                 main.post { if (err == null) result.success(true) else result.error("core", err, null) }
             }.start()
@@ -208,12 +238,58 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
         act.startActivityForResult(prepare, REQ_VPN)
     }
 
-    private fun launchVpnService(config: String) {
+    private fun launchVpnService(
+        config: String,
+        perAppMode: String = "",
+        perApp: List<String> = emptyList(),
+    ) {
         val ctx = appContext ?: return
         val i = Intent().setClassName(ctx.packageName, "${ctx.packageName}.YamabikoVpnService")
         i.putExtra("config", config)
+        if (perAppMode.isNotEmpty()) i.putExtra("perAppMode", perAppMode)
+        if (perApp.isNotEmpty()) i.putStringArrayListExtra("perApp", ArrayList(perApp))
         ctx.startService(i)
         vpnRunning = true
+    }
+
+    /**
+     * The apps that can be sent through (or kept out of) the tunnel: the
+     * launchable ones, minus this app. JSON: [{package, label, icon}], where
+     * icon is a PNG in the cache dir ("" when it could not be rendered).
+     */
+    private fun listApps(): String {
+        val ctx = appContext ?: return "[]"
+        val pm = ctx.packageManager
+        val items = ArrayList<JSONObject>()
+        try {
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val acts = pm.queryIntentActivities(intent, 0)
+            val dir = File(ctx.cacheDir, "appicons")
+            dir.mkdirs()
+            for (ri in acts) {
+                val pkg = ri.activityInfo?.packageName ?: continue
+                if (pkg == ctx.packageName) continue
+                val label = try {
+                    ri.loadLabel(pm).toString()
+                } catch (_: Throwable) {
+                    pkg
+                }
+                var icon = ""
+                try {
+                    val f = File(dir, pkg.replace(Regex("[^A-Za-z0-9_.-]"), "_") + ".png")
+                    if (!f.exists()) {
+                        val bmp = ri.loadIcon(pm).toBitmap()
+                        FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }
+                    }
+                    icon = f.absolutePath
+                } catch (_: Throwable) {
+                }
+                items.add(JSONObject().put("package", pkg).put("label", label).put("icon", icon))
+            }
+        } catch (_: Throwable) {
+        }
+        items.sortBy { it.optString("label").lowercase() }
+        return JSONArray(items).toString()
     }
 
     /**

@@ -32,7 +32,11 @@ gomobile-bound Go core and adds two things the iOS trial does not have:
   the default; flat Material surfaces by default, the frosted glass is
   设置 → 设计参数 → 玻璃材质), the chnRoute rule book's date and size with
   立即更新 (Loyalsoldier/geoip cn.txt, 4,139 IPv4 CIDRs, refreshed every 7
-  days; `mobile/chnroute.go`) and the 诊断日志 page.
+  days; `mobile/chnroute.go`) and the 诊断日志 page. Per-app routing
+  (设置 → 分应用代理, `lib/pages/per_app_page.dart`): 不启用 / 仅选中 / 排除选中
+  over the launcher apps (icons rendered by the `listApps` channel), handed to
+  YamabikoVpnService as `addAllowedApplication` / `addDisallowedApplication`
+  and applied on the next connect.
 - The 分流 page (`lib/pages/split_page.dart`) is the Windows panel's 分流 on
   a phone, a segment each: 域名 — the names desk's rules (`route.rules`:
   suffix / domain / keyword → 直连 / 隧道 / 拦截 / a lane), 试查 a name

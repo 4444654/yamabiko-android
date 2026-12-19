@@ -10,8 +10,15 @@ import 'import_page.dart';
 import 'node_edit_page.dart';
 import 'subscription_page.dart';
 
-class NodesPage extends StatelessWidget {
+class NodesPage extends StatefulWidget {
   const NodesPage({super.key});
+
+  @override
+  State<NodesPage> createState() => _NodesPageState();
+}
+
+class _NodesPageState extends State<NodesPage> {
+  String _query = '';
 
   @override
   Widget build(BuildContext context) {
@@ -19,6 +26,14 @@ class NodesPage extends StatelessWidget {
       listenable: AppState.instance,
       builder: (context, _) {
         final s = AppState.instance;
+        final q = _query.trim().toLowerCase();
+        final shown = <int>[
+          for (var i = 0; i < s.nodes.length; i++)
+            if (q.isEmpty ||
+                s.nodes[i].name.toLowerCase().contains(q) ||
+                s.nodes[i].server.toLowerCase().contains(q))
+              i,
+        ];
         return SafeArea(
           bottom: false,
           child: Column(
@@ -60,6 +75,18 @@ class NodesPage extends StatelessWidget {
                   ],
                 ),
               ),
+              if (s.nodes.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                  child: TextField(
+                    onChanged: (v) => setState(() => _query = v),
+                    decoration: const InputDecoration(
+                      hintText: '搜索节点',
+                      prefixIcon: Icon(Icons.search, size: 20),
+                      isDense: true,
+                    ),
+                  ),
+                ),
               Expanded(
                 child: s.nodes.isEmpty
                     ? const _EmptyNodes()
@@ -69,7 +96,9 @@ class NodesPage extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.fromLTRB(22, 4, 22, 6),
                             child: Text(
-                              '已保存节点（${s.nodes.length}）',
+                              q.isEmpty
+                                  ? '已保存节点（${s.nodes.length}）'
+                                  : '已保存节点（${s.nodes.length}）· 匹配 ${shown.length}',
                               style: const TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
@@ -77,22 +106,34 @@ class NodesPage extends StatelessWidget {
                               ),
                             ),
                           ),
-                          AppCard(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Column(
-                              children: [
-                                for (var i = 0; i < s.nodes.length; i++) ...[
-                                  if (i > 0)
-                                    const Divider(
-                                      height: 1,
-                                      indent: 16,
-                                      endIndent: 16,
-                                    ),
-                                  _NodeRow(s: s, index: i),
+                          if (shown.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
+                              child: Text(
+                                '没有匹配的节点',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: YamabikoColors.greyText,
+                                ),
+                              ),
+                            )
+                          else
+                            AppCard(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Column(
+                                children: [
+                                  for (var k = 0; k < shown.length; k++) ...[
+                                    if (k > 0)
+                                      const Divider(
+                                        height: 1,
+                                        indent: 16,
+                                        endIndent: 16,
+                                      ),
+                                    _NodeRow(s: s, index: shown[k]),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
-                          ),
                           const Padding(
                             padding: EdgeInsets.fromLTRB(22, 12, 22, 0),
                             child: Text(

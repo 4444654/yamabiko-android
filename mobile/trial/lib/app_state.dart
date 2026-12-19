@@ -53,6 +53,10 @@ class AppState extends ChangeNotifier {
   String palette = 'nozomi';
   bool ipLookup = true; // name the network behind addresses without a DNS name
 
+  // ---- per-app routing ----
+  String perAppMode = 'off'; // off | allow | block
+  List<String> perApp = []; // package names (used by allow / block)
+
   // ---- 分流: name rules, lanes and the subscription ----
   List<NameRule> nameRules = [];
   Map<String, String> lanes = {}; // lane name → node name
@@ -165,6 +169,8 @@ class AppState extends ChangeNotifier {
       await sp.setBool('paletteNozomi', true);
     }
     ipLookup = sp.getBool('ipLookup') ?? true;
+    perAppMode = sp.getString('perAppMode') ?? 'off';
+    perApp = sp.getStringList('perApp') ?? [];
     try {
       final rawRules = sp.getString('nameRules');
       if (rawRules != null && rawRules.isNotEmpty) {
@@ -214,6 +220,8 @@ class AppState extends ChangeNotifier {
     await sp.setString('theme', themeMode);
     await sp.setString('palette', palette);
     await sp.setBool('ipLookup', ipLookup);
+    await sp.setString('perAppMode', perAppMode);
+    await sp.setStringList('perApp', perApp);
     await sp.setString(
       'nameRules',
       jsonEncode(nameRules.map((r) => r.toJson()).toList()),
@@ -253,7 +261,11 @@ class AppState extends ChangeNotifier {
           await YamabikoCore.stopVpn();
         } catch (_) {}
         try {
-          up = await YamabikoCore.startVpn(toml);
+          up = await YamabikoCore.startVpn(
+            toml,
+            perAppMode: perAppMode == 'off' ? '' : perAppMode,
+            perApp: perApp,
+          );
           break;
         } catch (e) {
           final msg = _cleanError(e.toString());
@@ -483,6 +495,21 @@ class AppState extends ChangeNotifier {
   void setPalette(String v) {
     if (palette == v) return;
     palette = v;
+    _persist();
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------ per-app routing
+
+  void setPerAppMode(String v) {
+    if (perAppMode == v) return;
+    perAppMode = v;
+    _persist();
+    notifyListeners();
+  }
+
+  void setPerApp(List<String> packages) {
+    perApp = List<String>.from(packages);
     _persist();
     notifyListeners();
   }

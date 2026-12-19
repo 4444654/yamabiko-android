@@ -214,7 +214,12 @@ class _StatusCard extends StatelessWidget {
     final shadow = Design.instance.tokens.shadow;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: busy ? null : (connected ? s.stop : s.start),
+      onTap: busy
+          ? null
+          : () {
+              HapticFeedback.mediumImpact();
+              connected ? s.stop() : s.start();
+            },
       child: Container(
         margin: const EdgeInsets.fromLTRB(16, 7, 16, 7),
         constraints: const BoxConstraints(minHeight: 85),

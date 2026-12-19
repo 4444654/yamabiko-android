@@ -3,6 +3,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -143,7 +144,10 @@ class _MainShellState extends State<MainShell> {
             ),
             child: NavigationBar(
               selectedIndex: _index,
-              onDestinationSelected: (i) => setState(() => _index = i),
+              onDestinationSelected: (i) {
+                HapticFeedback.selectionClick();
+                setState(() => _index = i);
+              },
               height: 62,
               elevation: 0,
               backgroundColor: dark
