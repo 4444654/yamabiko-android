@@ -16,6 +16,7 @@ on:
       - "go.mod"
       - "go.sum"
       - ".github/workflows/android.yml"
+      - ".github/scripts/**"
   pull_request:
 
 permissions:
