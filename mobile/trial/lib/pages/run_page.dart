@@ -1,9 +1,9 @@
 // Yamabiko Android client — the 运行 (run) page.
 //
-// 概览 | 流量. The overview is the screen the iOS client opens on: the node
-// card with a big round connect button and the state pill, the split-strategy
-// switch, the up / down speed cards, and 链路详情 (loss / FEC, counters, the
-// track panel) folded away until asked for.
+// The overview is the screen the iOS client opens on: the status card (the
+// whole card is the connect / disconnect button), the 配置 card, the up / down
+// speed cards, and 链路详情 (loss / FEC, counters, the track panel) folded
+// away until asked for. 流量 lives in its own tab since 2.6.0.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,7 +14,6 @@ import '../models.dart';
 import '../theme.dart';
 import '../update_ui.dart';
 import '../widgets.dart';
-import 'traffic_page.dart';
 
 class RunPage extends StatefulWidget {
   const RunPage({super.key});
@@ -24,7 +23,6 @@ class RunPage extends StatefulWidget {
 }
 
 class _RunPageState extends State<RunPage> {
-  int _tab = 0; // 0 概览 · 1 流量
   bool _details = false;
 
   @override
@@ -62,20 +60,7 @@ class _RunPageState extends State<RunPage> {
                   ),
                 ),
               const PageHeader(title: 'Yamabiko', trailing: ThemeToggle()),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-                child: SegmentedControl<int>(
-                  values: const [0, 1],
-                  labels: const ['概览', '流量'],
-                  value: _tab,
-                  onChanged: (v) => setState(() => _tab = v),
-                ),
-              ),
-              Expanded(
-                child: _tab == 1
-                    ? const TrafficPage(embedded: true)
-                    : _overview(s, node, stats),
-              ),
+              Expanded(child: _overview(s, node, stats)),
             ],
           ),
         );

@@ -1,51 +1,19 @@
-// Yamabiko Android client — 流量 (traffic): the day's ledger as the core
-// keeps it — totals, the hours, the destinations, the candidates worth
-// sending direct, and what direct has saved.
+// Yamabiko Android client — 流量 (traffic): the day's ledger, kept short — a
+// total card, the 流量分布 ring, then a 细目 list that opens the full pages:
+// 域名排行, 应用排行, 直连候选, 直连节省 and 时段分布. Same shape as the iOS
+// client's 流量 tab: the summary is on the page, the lists are one tap away.
 
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-class TrafficPage extends StatefulWidget {
-  /// When true the page is shown inside another page's body (the 运行 page's
-  /// 流量 segment): no SafeArea, no page header.
-  final bool embedded;
-  const TrafficPage({super.key, this.embedded = false});
-
-  @override
-  State<TrafficPage> createState() => _TrafficPageState();
-}
-
-class _TrafficPageState extends State<TrafficPage> {
-  int _tab = 0;
-  Set<String> _picks = {};
-
-  @override
-  void initState() {
-    super.initState();
-    _loadPicks();
-  }
-
-  Future<void> _loadPicks() async {
-    final sp = await SharedPreferences.getInstance();
-    final l = sp.getStringList('trafficPicks') ?? const [];
-    if (!mounted) return;
-    setState(() => _picks = l.toSet());
-  }
-
-  Future<void> _togglePick(String host) async {
-    setState(() {
-      if (!_picks.remove(host)) _picks.add(host);
-    });
-    final sp = await SharedPreferences.getInstance();
-    await sp.setStringList('trafficPicks', _picks.toList()..sort());
-  }
+class TrafficPage extends StatelessWidget {
+  const TrafficPage({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -53,358 +21,101 @@ class _TrafficPageState extends State<TrafficPage> {
       listenable: AppState.instance,
       builder: (context, _) {
         final t = AppState.instance.traffic;
-        final body = ListView(
-          padding: const EdgeInsets.only(bottom: 28),
-          children: [
-            if (!widget.embedded) const PageHeader(title: '流量'),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-              child: SegmentedControl<int>(
-                values: const [0, 1, 2],
-                labels: const ['流量概览', '直连候选', '节省量追踪'],
-                value: _tab,
-                onChanged: (v) => setState(() => _tab = v),
-              ),
-            ),
-            if (t == null)
-              _emptyCard('还没有流量数据', '连接一次后，这里会按小时、按域名记账。')
-            else if (_tab == 0)
-              ..._overview(t)
-            else if (_tab == 1)
-              ..._candidates(t)
-            else
-              ..._savings(t),
-          ],
-        );
-        if (widget.embedded) return body;
-        return SafeArea(bottom: false, child: body);
-      },
-    );
-  }
-
-  // ---- 流量概览 ----
-
-  List<Widget> _overview(TrafficSnapshot t) {
-    final hosts = t.hosts.take(12).toList();
-    return [
-      AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              '今日流量',
-              style: TextStyle(fontSize: 13, color: YamabikoColors.greyText),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              formatBytes(t.total),
-              style: const TextStyle(
-                fontSize: 36,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.8,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '↓ ${formatBytes(t.down)}   ↑ ${formatBytes(t.up)}',
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: YamabikoColors.greyText,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: _Pill(
-                    label: '代理',
-                    value: formatBytes(t.proxyTotal),
-                    color: YamabikoColors.green,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _Pill(
-                    label: '直连',
-                    value: formatBytes(t.directTotal),
-                    color: YamabikoColors.greyText,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-      AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SectionHeader('时段分布', trailing: '按小时'),
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 118,
-              width: double.infinity,
-              child: CustomPaint(painter: _HourBarsPainter(t.hours)),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                for (final h in const ['0', '6', '12', '18', '23'])
-                  Text(
-                    h,
-                    style: const TextStyle(
-                      fontSize: 10,
-                      color: YamabikoColors.greyText,
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-      AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SectionHeader('流量分布', trailing: '代理 / 直连'),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                SizedBox(
-                  width: 124,
-                  height: 124,
-                  child: CustomPaint(
-                    painter: _DonutPainter(
-                      proxy: t.proxyTotal,
-                      direct: t.directTotal,
-                    ),
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            t.total == 0
-                                ? '0%'
-                                : '${(t.proxyTotal * 100 / t.total).round()}%',
-                            style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const Text(
-                            '代理',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: YamabikoColors.greyText,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 18),
-                Expanded(
+        return SafeArea(
+          bottom: false,
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: 28),
+            children: [
+              const PageHeader(title: '流量'),
+              if (t == null)
+                AppCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _Legend(
-                        color: YamabikoColors.green,
-                        label: '代理',
-                        value: formatBytes(t.proxyTotal),
-                        share: t.total == 0 ? 0 : t.proxyTotal / t.total,
+                      const Text(
+                        '还没有流量数据',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                      const SizedBox(height: 10),
-                      _Legend(
-                        color: YamabikoColors.greyText,
-                        label: '直连',
-                        value: formatBytes(t.directTotal),
-                        share: t.total == 0 ? 0 : t.directTotal / t.total,
+                      const SizedBox(height: 4),
+                      const Text(
+                        '连接一次后，这里会按小时、按域名记账。',
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.45,
+                          color: YamabikoColors.greyText,
+                        ),
                       ),
                     ],
                   ),
-                ),
+                )
+              else ...[
+                _TotalCard(t: t),
+                _DistributionCard(t: t),
+                const _SectionLabel('细目'),
+                _IndexCard(t: t),
               ],
-            ),
-          ],
-        ),
-      ),
-      AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SectionHeader('域名排行', trailing: '按流量'),
-            const SizedBox(height: 6),
-            if (hosts.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text(
-                  '今天还没有目的地记录。',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: YamabikoColors.greyText,
-                  ),
-                ),
-              )
-            else
-              for (final h in hosts)
-                _HostRow(
-                  host: h,
-                  share: t.total == 0 ? 0 : h.total / t.total,
-                  showPick: false,
-                ),
-          ],
-        ),
-      ),
-      if (t.apps.isNotEmpty)
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SectionHeader('应用排行', trailing: '系统归属'),
-              const SizedBox(height: 6),
-              for (final a in t.apps)
-                _AppRow(app: a, share: t.total == 0 ? 0 : a.total / t.total),
             ],
           ),
-        ),
-    ];
+        );
+      },
+    );
   }
+}
 
-  // ---- 直连候选 ----
+class _SectionLabel extends StatelessWidget {
+  final String text;
+  const _SectionLabel(this.text);
 
-  List<Widget> _candidates(TrafficSnapshot t) {
-    final cand =
-        t.hosts
-            .where((h) => h.cn && h.total > h.directTotal && h.total > 0)
-            .toList()
-          ..sort((a, b) => b.total.compareTo(a.total));
-    return [
-      AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              '直连候选',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              '正在走代理、但地址在国内段的目的地。合并到规则模式或单独加一条直连规则后，这部分流量可以省下。点「加入推荐」标记，下次合并时优先处理。',
-              style: TextStyle(
-                fontSize: 12,
-                height: 1.45,
-                color: YamabikoColors.greyText,
-              ),
-            ),
-          ],
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 16, 22, 2),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: YamabikoColors.greyText,
         ),
       ),
-      if (cand.isEmpty)
-        _emptyCard('暂无可推荐', '没有走代理的国内段域名 —— 分流规则已经把它们送进直连了。')
-      else
-        AppCard(
-          child: Column(
-            children: [
-              for (final h in cand)
-                _HostRow(
-                  host: h,
-                  share: t.total == 0 ? 0 : h.total / t.total,
-                  picked: _picks.contains(h.host),
-                  onPick: () => _togglePick(h.host),
-                  pickLabel: _picks.contains(h.host) ? '取消推荐' : '加入推荐',
-                ),
-            ],
-          ),
-        ),
-    ];
+    );
   }
+}
 
-  // ---- 节省量追踪 ----
+// ---- summary cards ----
 
-  List<Widget> _savings(TrafficSnapshot t) {
-    final days = t.days;
-    var totalSaved = 0;
-    for (final d in days) {
-      totalSaved += d.directTotal;
-    }
-    return [
-      AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              '直连节省（近 7 天）',
-              style: TextStyle(fontSize: 13, color: YamabikoColors.greyText),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              formatBytes(totalSaved),
-              style: const TextStyle(
-                fontSize: 36,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.8,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '今日已省 ${formatBytes(t.directTotal)} · 直连流量不经代理，等量省下',
-              style: const TextStyle(
-                fontSize: 12,
-                color: YamabikoColors.greyText,
-              ),
-            ),
-          ],
-        ),
-      ),
-      AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SectionHeader('按天'),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 120,
-              width: double.infinity,
-              child: CustomPaint(painter: _DayBarsPainter(days)),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                for (final d in days)
-                  Text(
-                    d.day.length >= 5 ? d.day.substring(5) : d.day,
-                    style: const TextStyle(
-                      fontSize: 10,
-                      color: YamabikoColors.greyText,
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    ];
-  }
+class _TotalCard extends StatelessWidget {
+  final TrafficSnapshot t;
+  const _TotalCard({required this.t});
 
-  Widget _emptyCard(String title, String body) {
+  @override
+  Widget build(BuildContext context) {
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          const Text(
+            '今日流量',
+            style: TextStyle(fontSize: 13, color: YamabikoColors.greyText),
           ),
           const SizedBox(height: 4),
           Text(
-            body,
+            formatBytes(t.total),
             style: const TextStyle(
-              fontSize: 12,
-              height: 1.45,
+              fontSize: 36,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.8,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '↓ ${formatBytes(t.down)}   ↑ ${formatBytes(t.up)}',
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
               color: YamabikoColors.greyText,
             ),
           ),
@@ -414,41 +125,564 @@ class _TrafficPageState extends State<TrafficPage> {
   }
 }
 
-/// A small label/value pill (代理 / 直连).
-class _Pill extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-  const _Pill({required this.label, required this.value, required this.color});
+class _DistributionCard extends StatelessWidget {
+  final TrafficSnapshot t;
+  const _DistributionCard({required this.t});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(14),
-      ),
+    return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          const SectionHeader('流量分布', trailing: '代理 / 直连'),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              SizedBox(
+                width: 124,
+                height: 124,
+                child: CustomPaint(
+                  painter: _DonutPainter(
+                    proxy: t.proxyTotal,
+                    direct: t.directTotal,
+                  ),
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          t.total == 0
+                              ? '0%'
+                              : '${(t.proxyTotal * 100 / t.total).round()}%',
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const Text(
+                          '代理',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: YamabikoColors.greyText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _Legend(
+                      color: YamabikoColors.green,
+                      label: '代理',
+                      value: formatBytes(t.proxyTotal),
+                      share: t.total == 0 ? 0 : t.proxyTotal / t.total,
+                    ),
+                    const SizedBox(height: 10),
+                    _Legend(
+                      color: YamabikoColors.greyText,
+                      label: '直连',
+                      value: formatBytes(t.directTotal),
+                      share: t.total == 0 ? 0 : t.directTotal / t.total,
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
+}
+
+/// The 细目 index: one row per fold, each opening its own page.
+class _IndexCard extends StatelessWidget {
+  final TrafficSnapshot t;
+  const _IndexCard({required this.t});
+
+  @override
+  Widget build(BuildContext context) {
+    final cand = candidatesOf(t);
+    var saved = 0;
+    for (final d in t.days) {
+      saved += d.directTotal;
+    }
+    void push(Widget page) =>
+        Navigator.of(context)
+            .push(MaterialPageRoute<void>(builder: (_) => page));
+    return AppCard(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          children: [
+            _IndexRow(
+              icon: Icons.public,
+              title: '域名排行',
+              subtitle: '今日 ${t.hosts.length} 个目的地 · 按流量',
+              onTap: () => push(const TrafficHostsPage()),
+            ),
+            const Divider(height: 1, indent: 16, endIndent: 16),
+            _IndexRow(
+              icon: Icons.apps,
+              title: '应用排行',
+              subtitle: '今日 ${t.apps.length} 个应用 · 系统归属',
+              onTap: () => push(const TrafficAppsPage()),
+            ),
+            const Divider(height: 1, indent: 16, endIndent: 16),
+            _IndexRow(
+              icon: Icons.alt_route,
+              title: '直连候选',
+              subtitle: '${cand.length} 个国内目的地还在走代理',
+              onTap: () => push(const TrafficCandidatesPage()),
+            ),
+            const Divider(height: 1, indent: 16, endIndent: 16),
+            _IndexRow(
+              icon: Icons.savings_outlined,
+              title: '直连节省',
+              subtitle:
+                  '今日已省 ${formatBytes(t.directTotal)} · 近 7 天 ${formatBytes(saved)}',
+              onTap: () => push(const TrafficSavingsPage()),
+            ),
+            const Divider(height: 1, indent: 16, endIndent: 16),
+            _IndexRow(
+              icon: Icons.bar_chart,
+              title: '时段分布',
+              subtitle: '按小时',
+              onTap: () => push(const TrafficHoursPage()),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _IndexRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  const _IndexRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      leading: Icon(icon, color: YamabikoColors.green, size: 22),
+      title: Text(
+        title,
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+      ),
+      subtitle: Text(
+        subtitle,
+        style: const TextStyle(fontSize: 12, color: YamabikoColors.greyText),
+      ),
+      trailing: const Icon(Icons.chevron_right, color: YamabikoColors.greyText),
+      onTap: onTap,
+    );
+  }
+}
+
+// ---- detail pages ----
+
+class TrafficHostsPage extends StatefulWidget {
+  const TrafficHostsPage({super.key});
+
+  @override
+  State<TrafficHostsPage> createState() => _TrafficHostsPageState();
+}
+
+class _TrafficHostsPageState extends State<TrafficHostsPage> {
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: AppState.instance,
+      builder: (context, _) {
+        final t = AppState.instance.traffic;
+        final hosts = t?.hosts ?? const <TrafficHost>[];
+        final want = _q.trim().toLowerCase();
+        final shown = want.isEmpty
+            ? hosts
+            : hosts
+                  .where(
+                    (h) =>
+                        h.host.toLowerCase().contains(want) ||
+                        h.label.toLowerCase().contains(want),
+                  )
+                  .toList();
+        return Scaffold(
+          appBar: AppBar(title: const Text('域名排行')),
+          body: t == null || hosts.isEmpty
+              ? const Center(
+                  child: Text(
+                    '今天还没有目的地记录。',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: YamabikoColors.greyText,
+                    ),
+                  ),
+                )
+              : ListView(
+                  padding: const EdgeInsets.only(bottom: 28),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      child: AppCard(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: TextField(
+                          onChanged: (v) => setState(() => _q = v),
+                          decoration: InputDecoration(
+                            border: InputBorder.none,
+                            isDense: true,
+                            prefixIcon: const Icon(Icons.search, size: 18),
+                            prefixIconConstraints: const BoxConstraints(
+                              minWidth: 30,
+                            ),
+                            hintText: '按域名或归属筛选（${hosts.length} 个目的地）',
+                          ),
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                    ),
+                    if (shown.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(22, 8, 22, 0),
+                        child: Text(
+                          '没有匹配的目的地。',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: YamabikoColors.greyText,
+                          ),
+                        ),
+                      )
+                    else
+                      AppCard(
+                        child: Column(
+                          children: [
+                            for (final h in shown)
+                              _HostRow(
+                                host: h,
+                                share: t.total == 0 ? 0 : h.total / t.total,
+                                showPick: false,
+                              ),
+                          ],
+                        ),
+                      ),
+                    if (hosts.length >= 200)
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(22, 8, 22, 0),
+                        child: Text(
+                          '只列流量前 200 个目的地。',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: YamabikoColors.greyText,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+        );
+      },
+    );
+  }
+}
+
+class TrafficAppsPage extends StatelessWidget {
+  const TrafficAppsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: AppState.instance,
+      builder: (context, _) {
+        final t = AppState.instance.traffic;
+        final apps = t?.apps ?? const <TrafficApp>[];
+        return Scaffold(
+          appBar: AppBar(title: const Text('应用排行')),
+          body: t == null || apps.isEmpty
+              ? const Center(
+                  child: Text(
+                    '今天还没有应用记录。',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: YamabikoColors.greyText,
+                    ),
+                  ),
+                )
+              : ListView(
+                  padding: const EdgeInsets.only(bottom: 28),
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(22, 10, 22, 0),
+                      child: Text(
+                        '按系统归属统计今天每个应用的流量，按流量从大到小。',
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.45,
+                          color: YamabikoColors.greyText,
+                        ),
+                      ),
+                    ),
+                    AppCard(
+                      child: Column(
+                        children: [
+                          for (final a in apps)
+                            _AppRow(
+                              app: a,
+                              share: t.total == 0 ? 0 : a.total / t.total,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+        );
+      },
+    );
+  }
+}
+
+class TrafficCandidatesPage extends StatelessWidget {
+  const TrafficCandidatesPage({super.key});
+
+  Future<void> _pinDirect(BuildContext context, String host) async {
+    final s = AppState.instance;
+    if (s.nameRules.any((r) => r.value == host && r.verdict == 'direct')) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('已经有直连规则：$host')));
+      return;
+    }
+    await s.setNameRules([...s.nameRules, NameRule('domain', host, 'direct')]);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('已加直连规则：$host')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: AppState.instance,
+      builder: (context, _) {
+        final t = AppState.instance.traffic;
+        final cand = t == null ? const <TrafficHost>[] : candidatesOf(t);
+        return Scaffold(
+          appBar: AppBar(title: const Text('直连候选')),
+          body: ListView(
+            padding: const EdgeInsets.only(bottom: 28),
+            children: [
+              const AppCard(
+                child: Text(
+                  '正在走代理、但地址在国内段的目的地。点「设为直连」加一条精确匹配的域名规则，隧道会重连应用。',
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.45,
+                    color: YamabikoColors.greyText,
+                  ),
+                ),
+              ),
+              if (cand.isEmpty)
+                const AppCard(
+                  child: Text(
+                    '暂无可推荐 —— 没有走代理的国内段域名，分流规则已经把它们送进直连了。',
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.45,
+                      color: YamabikoColors.greyText,
+                    ),
+                  ),
+                )
+              else
+                AppCard(
+                  child: Column(
+                    children: [
+                      for (final h in cand)
+                        _HostRow(
+                          host: h,
+                          share: t == null || t.total == 0
+                              ? 0
+                              : h.total / t.total,
+                          pickLabel: '设为直连',
+                          onPick: () => _pinDirect(context, h.host),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class TrafficSavingsPage extends StatelessWidget {
+  const TrafficSavingsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: AppState.instance,
+      builder: (context, _) {
+        final t = AppState.instance.traffic;
+        final days = t?.days ?? const <TrafficDay>[];
+        var totalSaved = 0;
+        for (final d in days) {
+          totalSaved += d.directTotal;
+        }
+        return Scaffold(
+          appBar: AppBar(title: const Text('直连节省')),
+          body: ListView(
+            padding: const EdgeInsets.only(bottom: 28),
+            children: [
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      '直连节省（近 7 天）',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: YamabikoColors.greyText,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      formatBytes(totalSaved),
+                      style: const TextStyle(
+                        fontSize: 36,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.8,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '今日已省 ${formatBytes(t?.directTotal ?? 0)} · 直连流量不经代理，等量省下',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: YamabikoColors.greyText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SectionHeader('按天'),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      height: 120,
+                      width: double.infinity,
+                      child: CustomPaint(painter: _DayBarsPainter(days)),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        for (final d in days)
+                          Text(
+                            d.day.length >= 5 ? d.day.substring(5) : d.day,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: YamabikoColors.greyText,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class TrafficHoursPage extends StatelessWidget {
+  const TrafficHoursPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: AppState.instance,
+      builder: (context, _) {
+        final t = AppState.instance.traffic;
+        final hours = t?.hours ?? const <TrafficHour>[];
+        return Scaffold(
+          appBar: AppBar(title: const Text('时段分布')),
+          body: ListView(
+            padding: const EdgeInsets.only(bottom: 28),
+            children: [
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SectionHeader('时段分布', trailing: '按小时'),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 118,
+                      width: double.infinity,
+                      child: CustomPaint(painter: _HourBarsPainter(hours)),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        for (final h in const ['0', '6', '12', '18', '23'])
+                          Text(
+                            h,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: YamabikoColors.greyText,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ---- shared bits ----
+
+/// The 直连候选 rule: a domestic destination (by address) that still goes
+/// through the tunnel, and is a name (a bare address cannot carry a rule).
+List<TrafficHost> candidatesOf(TrafficSnapshot t) {
+  final cand =
+      t.hosts
+          .where(
+            (h) =>
+                h.cn &&
+                h.total > h.directTotal &&
+                h.total > 0 &&
+                !_isAddress(h.host),
+          )
+          .toList()
+        ..sort((a, b) => b.total.compareTo(a.total));
+  return cand;
 }
 
 class _Legend extends StatelessWidget {
@@ -513,22 +747,19 @@ String _hostTitle(TrafficHost h) =>
 String _hostSub(TrafficHost h) =>
     _isAddress(h.host) && h.label.isNotEmpty ? h.host : h.label;
 
-/// One destination line: name, share bar, bytes, route tag, pick button.
+/// One destination line: name, share bar, bytes, route tag, action button.
 class _HostRow extends StatelessWidget {
   final TrafficHost host;
   final double share;
-  final bool picked;
   final VoidCallback? onPick;
   final String pickLabel;
 
-  /// Whether to show the 加入推荐 button. The 直连候选 page passes true and
-  /// wires onPick; the overview list drops it (the candidate page is where
-  /// picks are made) so the host name has the full width to wrap.
+  /// Whether to show the action button. The rows on the 流量 page pass false
+  /// so the host name has the full width to wrap.
   final bool showPick;
   const _HostRow({
     required this.host,
     required this.share,
-    this.picked = false,
     this.onPick,
     this.pickLabel = '',
     this.showPick = true,
@@ -632,19 +863,15 @@ class _HostRow extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 decoration: BoxDecoration(
-                  color: picked
-                      ? YamabikoColors.greenSoft
-                      : (dark ? YamabikoColors.tileDark : YamabikoColors.tile),
+                  color: dark ? YamabikoColors.tileDark : YamabikoColors.tile,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  pickLabel.isNotEmpty ? pickLabel : (picked ? '已推荐' : '加入推荐'),
-                  style: TextStyle(
+                  pickLabel.isNotEmpty ? pickLabel : '设为直连',
+                  style: const TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w600,
-                    color: picked
-                        ? YamabikoColors.green
-                        : YamabikoColors.greyText,
+                    color: YamabikoColors.greyText,
                   ),
                 ),
               ),

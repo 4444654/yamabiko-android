@@ -27,12 +27,11 @@ class _SplitPageState extends State<SplitPage> {
     return ListenableBuilder(
       listenable: AppState.instance,
       builder: (context, _) {
-        return SafeArea(
-          bottom: false,
-          child: Column(
+        return Scaffold(
+          appBar: AppBar(title: const Text('分流')),
+          body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const PageHeader(title: '分流'),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
                 child: SegmentedControl<int>(
@@ -261,9 +260,15 @@ class _NamesViewState extends State<_NamesView> {
                   spacing: 18,
                   runSpacing: 8,
                   children: [
-                    _Num(label: '问题', value: rep.stat('questions')),
-                    _Num(label: '直连', value: rep.stat('direct')),
-                    _Num(label: '隧道', value: rep.stat('proxy')),
+                    _Num(label: '查询', value: rep.stat('questions')),
+                    _Num(
+                      label: '直连',
+                      value: rep.stat('direct') + rep.stat('domestic'),
+                    ),
+                    _Num(
+                      label: '隧道',
+                      value: rep.stat('proxy') + rep.stat('foreign'),
+                    ),
                     _Num(label: '拦截', value: rep.stat('blocked')),
                     _Num(label: '规则', value: rep.stat('rules')),
                   ],

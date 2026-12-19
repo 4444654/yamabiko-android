@@ -1,4 +1,8 @@
 // Yamabiko Android client — the 设置 (settings) page.
+//
+// Kept short since 2.6.0: 外观与主题 on top, then one 分流与代理 card holding
+// the three entries that used to have a section each (分流规则, 分应用代理,
+// 规则库), then 流量 (IP 归属查询), 运行诊断, 设计 and 版本与更新.
 
 import 'package:flutter/material.dart';
 
@@ -9,6 +13,7 @@ import '../widgets.dart';
 import 'design_page.dart';
 import 'logs_page.dart';
 import 'per_app_page.dart';
+import 'split_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -38,6 +43,10 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  void _push(Widget page) {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -54,102 +63,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 child: ListView(
                   padding: const EdgeInsets.only(bottom: 28),
                   children: [
-                    const _SectionLabel('规则库'),
-                    AppCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      '规则库版本',
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      '${s.chnrouteDate.isEmpty ? '—' : s.chnrouteDate} · '
-                                      '${_thousands(s.chnrouteCount)} 条网段（每 7 天自动更新）',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: YamabikoColors.greyText,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              TextButton(
-                                onPressed: _updating ? null : _updateRuleBook,
-                                child: _updating
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : Text(
-                                        '立即更新',
-                                        style: TextStyle(
-                                          color: YamabikoColors.green,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const _SectionLabel('分应用代理'),
-                    AppCard(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                          ),
-                          leading: Icon(
-                            Icons.apps_outlined,
-                            color: YamabikoColors.green,
-                            size: 22,
-                          ),
-                          title: const Text(
-                            '分应用代理',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          subtitle: Text(
-                            _perAppLine(s),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: YamabikoColors.greyText,
-                            ),
-                          ),
-                          trailing: const Icon(
-                            Icons.chevron_right,
-                            color: YamabikoColors.greyText,
-                          ),
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const PerAppPage(),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ),
                     const _SectionLabel('外观与主题'),
                     AppCard(
                       child: Column(
@@ -162,23 +75,92 @@ class _SettingsPageState extends State<SettingsPage> {
                             onChanged: s.setThemeMode,
                           ),
                           const SizedBox(height: 14),
-                          GridView.count(
-                            crossAxisCount: 2,
-                            crossAxisSpacing: 10,
-                            mainAxisSpacing: 10,
-                            childAspectRatio: 2.9,
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            children: [
-                              for (final p in yamabikoPalettes)
-                                _PaletteTile(
+                          SizedBox(
+                            height: 62,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              itemCount: yamabikoPalettes.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(width: 4),
+                              itemBuilder: (context, i) {
+                                final p = yamabikoPalettes[i];
+                                return _PaletteDot(
                                   palette: p,
                                   selected: p.id == s.palette,
                                   onTap: () => s.setPalette(p.id),
-                                ),
-                            ],
+                                );
+                              },
+                            ),
                           ),
                         ],
+                      ),
+                    ),
+                    const _SectionLabel('分流与代理'),
+                    AppCard(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: Column(
+                          children: [
+                            _Entry(
+                              icon: Icons.alt_route,
+                              title: '分流规则',
+                              subtitle: '域名规则 · 通道 · 实时连接',
+                              onTap: () => _push(const SplitPage()),
+                            ),
+                            const Divider(height: 1, indent: 16, endIndent: 16),
+                            _Entry(
+                              icon: Icons.apps_outlined,
+                              title: '分应用代理',
+                              subtitle: _perAppLine(s),
+                              onTap: () => _push(const PerAppPage()),
+                            ),
+                            const Divider(height: 1, indent: 16, endIndent: 16),
+                            ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              leading: Icon(
+                                Icons.public,
+                                color: YamabikoColors.green,
+                                size: 22,
+                              ),
+                              title: const Text(
+                                '规则库',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(
+                                '${s.chnrouteDate.isEmpty ? '—' : s.chnrouteDate} · '
+                                '${_thousands(s.chnrouteCount)} 条网段（每 7 天自动更新）',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: YamabikoColors.greyText,
+                                ),
+                              ),
+                              trailing: _updating
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : TextButton(
+                                      onPressed: _updateRuleBook,
+                                      child: Text(
+                                        '立即更新',
+                                        style: TextStyle(
+                                          color: YamabikoColors.green,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     const _SectionLabel('流量'),
@@ -209,37 +191,12 @@ class _SettingsPageState extends State<SettingsPage> {
                     const _SectionLabel('运行诊断'),
                     AppCard(
                       padding: const EdgeInsets.symmetric(vertical: 2),
-                      // ListTile paints its ink on the nearest Material; with none
-                      // inside the card it falls behind the card's colour.
                       child: Material(
                         type: MaterialType.transparency,
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                          ),
-                          leading: Icon(
-                            Icons.bug_report_outlined,
-                            color: YamabikoColors.green,
-                            size: 22,
-                          ),
-                          title: const Text(
-                            '诊断日志',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          trailing: const Icon(
-                            Icons.chevron_right,
-                            color: YamabikoColors.greyText,
-                          ),
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const LogsPage(),
-                              ),
-                            );
-                          },
+                        child: _Entry(
+                          icon: Icons.bug_report_outlined,
+                          title: '诊断日志',
+                          onTap: () => _push(const LogsPage()),
                         ),
                       ),
                     ),
@@ -248,40 +205,11 @@ class _SettingsPageState extends State<SettingsPage> {
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Material(
                         type: MaterialType.transparency,
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                          ),
-                          leading: Icon(
-                            Icons.tune,
-                            color: YamabikoColors.green,
-                            size: 22,
-                          ),
-                          title: const Text(
-                            '设计参数',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          subtitle: const Text(
-                            '圆角 · 间距 · 字号 · 阴影 · 玻璃材质，随时可调',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: YamabikoColors.greyText,
-                            ),
-                          ),
-                          trailing: const Icon(
-                            Icons.chevron_right,
-                            color: YamabikoColors.greyText,
-                          ),
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const DesignPage(),
-                              ),
-                            );
-                          },
+                        child: _Entry(
+                          icon: Icons.tune,
+                          title: '设计参数',
+                          subtitle: '圆角 · 间距 · 字号 · 阴影 · 玻璃材质，随时可调',
+                          onTap: () => _push(const DesignPage()),
                         ),
                       ),
                     ),
@@ -352,6 +280,43 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 }
 
+/// A settings row: leading icon, title, optional subtitle, chevron.
+class _Entry extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  const _Entry({
+    required this.icon,
+    required this.title,
+    this.subtitle = '',
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      leading: Icon(icon, color: YamabikoColors.green, size: 22),
+      title: Text(
+        title,
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+      ),
+      subtitle: subtitle.isEmpty
+          ? null
+          : Text(
+              subtitle,
+              style: const TextStyle(
+                fontSize: 12,
+                color: YamabikoColors.greyText,
+              ),
+            ),
+      trailing: const Icon(Icons.chevron_right, color: YamabikoColors.greyText),
+      onTap: onTap,
+    );
+  }
+}
+
 class _SectionLabel extends StatelessWidget {
   final String text;
   const _SectionLabel(this.text);
@@ -372,11 +337,13 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
-class _PaletteTile extends StatelessWidget {
+/// One palette swatch: a colour dot over its name, a ring when picked. Seven
+/// of them fit one row (they used to be a 4-row grid of cards).
+class _PaletteDot extends StatelessWidget {
   final YamabikoPalette palette;
   final bool selected;
   final VoidCallback onTap;
-  const _PaletteTile({
+  const _PaletteDot({
     required this.palette,
     required this.selected,
     required this.onTap,
@@ -384,60 +351,47 @@ class _PaletteTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: selected
-              ? YamabikoColors.greenSoft
-              : (dark ? YamabikoColors.cardDark : Colors.white),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected
-                ? YamabikoColors.green
-                : (dark ? YamabikoColors.tileDark : YamabikoColors.tile),
-            width: selected ? 2 : 1.2,
-          ),
-        ),
-        child: Row(
+      child: SizedBox(
+        width: 56,
+        child: Column(
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    palette.name,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(
-                    palette.kana,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: YamabikoColors.greyText,
-                    ),
-                  ),
-                ],
-              ),
-            ),
             Container(
-              width: 12,
-              height: 12,
+              width: 34,
+              height: 34,
               decoration: BoxDecoration(
-                color: palette.accent,
                 shape: BoxShape.circle,
+                border: Border.all(
+                  color: selected ? YamabikoColors.green : Colors.transparent,
+                  width: 2.5,
+                ),
+              ),
+              padding: const EdgeInsets.all(3),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: palette.accent,
+                  shape: BoxShape.circle,
+                ),
+                child: selected
+                    ? const Icon(Icons.check, size: 14, color: Colors.white)
+                    : null,
               ),
             ),
-            if (selected) ...[
-              const SizedBox(width: 4),
-              Icon(Icons.check_circle, size: 16, color: YamabikoColors.green),
-            ],
+            const SizedBox(height: 4),
+            Text(
+              palette.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected
+                    ? YamabikoColors.green
+                    : YamabikoColors.greyText,
+              ),
+            ),
           ],
         ),
       ),

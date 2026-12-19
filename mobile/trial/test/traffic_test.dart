@@ -51,11 +51,12 @@ void main() {
     expect(TrafficSnapshot.tryDecode('not json'), isNull);
   });
 
-  testWidgets('traffic page shows totals, hours and the candidates', (
+  testWidgets('traffic page: totals, distribution and the folded 细目 index', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
     AppState.instance.traffic = TrafficSnapshot.tryDecode(_sample);
+    AppState.instance.nameRules = [];
     await tester.binding.setSurfaceSize(const Size(1080, 2600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -70,20 +71,41 @@ void main() {
     expect(find.text('今日流量'), findsOneWidget);
     // 1180 bytes → 1.2 KB
     expect(find.text('1.2 KB'), findsWidgets);
-    expect(find.text('chatgpt.com'), findsWidgets);
-    expect(find.text('Telegram Messenger Network · AS62014'), findsWidgets);
+    expect(find.text('流量分布'), findsOneWidget);
+    expect(find.text('细目'), findsOneWidget);
+    expect(find.text('域名排行'), findsOneWidget);
+    expect(find.text('今日 4 个目的地 · 按流量'), findsOneWidget);
     expect(find.text('应用排行'), findsOneWidget);
-    expect(find.text('Telegram'), findsOneWidget);
+    expect(find.text('今日 1 个应用 · 系统归属'), findsOneWidget);
 
-    // 直连候选 tab: the CN host is listed, chatgpt.com is not.
+    // 域名排行: every destination, with a search box.
+    await tester.tap(find.text('域名排行'));
+    await tester.pumpAndSettle();
+    expect(find.text('chatgpt.com'), findsOneWidget);
+    expect(find.text('Telegram Messenger Network · AS62014'), findsWidgets);
+    expect(find.text('按域名或归属筛选（4 个目的地）'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // 直连候选: the CN host still on the proxy is listed; the one already
+    // direct is not. 设为直连 adds a direct name rule.
     await tester.tap(find.text('直连候选'));
     await tester.pumpAndSettle();
     expect(find.text('mirrors.aliyun.com'), findsOneWidget);
     expect(find.text('dns.alidns.com'), findsNothing);
-    expect(find.text('加入推荐'), findsWidgets);
+    await tester.tap(find.text('设为直连'));
+    await tester.pumpAndSettle();
+    expect(
+      AppState.instance.nameRules.any(
+        (r) => r.value == 'mirrors.aliyun.com' && r.verdict == 'direct',
+      ),
+      isTrue,
+    );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
-    // 节省量追踪 tab.
-    await tester.tap(find.text('节省量追踪'));
+    // 直连节省 opens its own page.
+    await tester.tap(find.text('直连节省'));
     await tester.pumpAndSettle();
     expect(find.text('直连节省（近 7 天）'), findsOneWidget);
   });

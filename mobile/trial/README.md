@@ -18,14 +18,17 @@ gomobile-bound Go core and adds two things the iOS trial does not have:
   runs the name desk, a userspace gVisor stack for the direct (mainland
   China) flows the system's adapter cannot keep out, and the tsubasa tunnel
   for the rest; the service is kept out of its own VPN (`addDisallowedApplication`).
-- Four tabs (运行 / 分流 / 节点 / 设置) in `lib/`. The 运行 page opens on
-  `概览 | 流量`: the overview leads with the status card — a filled large
-  action card (已停止 · 点此启动 / 运行中 · 已转发 …, the shape of
-  ClashMetaForAndroid's design) — then the 配置 card (node name, address,
-  feature pills and the 规则模式 / 全局模式 switch), the ↓ 下载 / ↑ 上传 speed
-  cards (a mini area chart each) and 链路详情 — folded away — holding the
-  loss / FEC stats, the latency / channel / PMTU / counters tiles and the
-  per-hop tracks; 流量 is the traffic ledger page. Also: node list (radio,
+- Four tabs (运行 / 流量 / 节点 / 设置) in `lib/`. The 运行 page leads with
+  the status card — a filled large action card (已停止 · 点此启动 / 运行中 ·
+  已转发 …, the shape of ClashMetaForAndroid's design) — then the 配置 card
+  (node name, address, feature pills and the 规则模式 / 全局模式 switch), the
+  ↓ 下载 / ↑ 上传 speed cards (a mini area chart each) and 链路详情 — folded
+  away — holding the loss / FEC stats, the latency / channel / PMTU / counters
+  tiles and the per-hop tracks. The 流量 page is a summary: 今日流量, the
+  流量分布 ring, and a 细目 index whose rows open their own pages — 域名排行
+  (every destination the ledger keeps, 200 at most, with a search box),
+  应用排行, 直连候选 (设为直连 adds an exact name rule), 直连节省 and
+  时段分布. Also: node list (radio,
   share-link copy, parameter editor, swipe-to-delete) with an 导入节点 page
   and a `tsubasa://` share-link parser (`lib/models.dart`), rule/global
   split, theme (自动 / 浅色 / 深色 + seven accent palettes, Nozomi's navy blue
@@ -40,8 +43,8 @@ gomobile-bound Go core and adds two things the iOS trial does not have:
   over the launcher apps (icons rendered by the `listApps` channel), handed to
   YamabikoVpnService as `addAllowedApplication` / `addDisallowedApplication`
   and applied on the next connect.
-- The 分流 page (`lib/pages/split_page.dart`) is the Windows panel's 分流 on
-  a phone, a segment each: 域名 — the names desk's rules (`route.rules`:
+- 设置 → 分流规则 (`lib/pages/split_page.dart`) is the Windows panel's 分流
+  on a phone, a segment each: 域名 — the names desk's rules (`route.rules`:
   suffix / domain / keyword → 直连 / 隧道 / 拦截 / a lane), 试查 a name
   (`GET /names/try`) and the desk's recent decisions (`GET /names`); 通道 —
   lanes ([lanes]: lane → node), a rule's own exit, moved while the tunnel
