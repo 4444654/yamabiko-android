@@ -59,8 +59,8 @@ class PageHeader extends StatelessWidget {
   }
 }
 
-/// A rounded card: 12pt radius, 18pt padding and 16pt side margins — the
-/// Material card the Android look is built on (the glass material in
+/// A rounded card: 26pt radius, 20pt padding and 16pt side margins — the
+/// FlClash-style surface the Android look is built on (the glass material in
 /// lib/glass.dart is one setting away in 设置 → 设计参数).
 class AppCard extends StatelessWidget {
   final Widget child;

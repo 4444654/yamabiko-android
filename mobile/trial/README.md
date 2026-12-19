@@ -18,31 +18,39 @@ gomobile-bound Go core and adds two things the iOS trial does not have:
   runs the name desk, a userspace gVisor stack for the direct (mainland
   China) flows the system's adapter cannot keep out, and the tsubasa tunnel
   for the rest; the service is kept out of its own VPN (`addDisallowedApplication`).
-- Four tabs (运行 / 流量 / 节点 / 设置) in `lib/`. The 运行 page leads with
-  the status card — a filled large action card (已停止 · 点此启动 / 运行中 ·
-  已转发 …, the shape of ClashMetaForAndroid's design) — then the 配置 card
-  (node name, address, feature pills and the 规则模式 / 全局模式 switch), the
-  ↓ 下载 / ↑ 上传 speed cards (a mini area chart each) and 链路详情 — folded
-  away — holding the loss / FEC stats, the latency / channel / PMTU / counters
-  tiles and the per-hop tracks. The 流量 page is a summary: 今日流量, the
-  流量分布 ring, and a 细目 index whose rows open their own pages — 域名排行
-  (every destination the ledger keeps, 200 at most, with a search box),
-  应用排行, 直连候选 (设为直连 adds an exact name rule), 直连节省 and
-  时段分布. Also: node list (radio,
-  share-link copy, parameter editor, swipe-to-delete) with an 导入节点 page
-  and a `tsubasa://` share-link parser (`lib/models.dart`), rule/global
-  split, theme (自动 / 浅色 / 深色 + seven accent palettes, Nozomi's navy blue
-  the default; flat Material surfaces by default, the frosted glass is
-  设置 → 设计参数 → 玻璃材质), 传输「自动」: UDP first, the TCP/TLS stream
-  when UDP does not come up in 8 s or carries nothing back while sending, and
-  back to UDP when a 30 s probe gets through (`internal/yamabiko/autotransport.go`),
-  the chnRoute rule book's date and size with
-  立即更新 (Loyalsoldier/geoip cn.txt, 4,139 IPv4 CIDRs, refreshed every 7
-  days; `mobile/chnroute.go`) and the 诊断日志 page. Per-app routing
-  (设置 → 分应用代理, `lib/pages/per_app_page.dart`): 不启用 / 仅选中 / 排除选中
-  over the launcher apps (icons rendered by the `listApps` channel), handed to
-  YamabikoVpnService as `addAllowedApplication` / `addDisallowedApplication`
-  and applied on the next connect.
+- Four tabs (仪表盘 / 流量 / 代理 / 设置) in `lib/`. The 仪表盘 page is laid
+  out after the FlClash dashboard: a status card (the 未运行 / 运行中 pill, a
+  region badge, the exit address with its pill tags — 质量 and the features —
+  the big round switch, then 运行时长 / 节点), a 网络速度 card with two inner
+  tiles (↑ 上传 / ↓ 下载: big digits, 累计, a mini area chart), an 出站模式
+  card carrying the 规则模式 / 全局模式 pills, and the 配置 card (已激活,
+  node name, address). 链路详情 — folded away — holds the loss / FEC stats,
+  the latency / channel / PMTU / counters tiles and the per-hop tracks. The
+  流量 page is a summary: 今日流量, the 流量分布 ring, and a 细目 index whose
+  rows open their own pages — 域名排行 (every destination the ledger keeps,
+  200 at most, with a search box), 应用排行, 直连候选 (设为直连 adds an exact
+  name rule), 直连节省 and 时段分布. 代理 is the node list (radio, share-link
+  copy, parameter editor, swipe-to-delete) with an 导入节点 page and a
+  `tsubasa://` share-link parser (`lib/models.dart`). 设置 holds the rest:
+  外观与主题 (自动 / 浅色 / 深色 + seven accent palettes, Nozomi's iOS blue
+  #007AFF the default), 分流与代理 (分流规则, 分应用代理, 规则库), IP 归属查询,
+  运行诊断 (诊断日志), 设计参数 and the update card.
+- Look: an iOS grouped background (#F2F2F7, dark #0F0F12), 26pt white cards
+  with a two-layer soft lift, pill tags and pill segments (the chosen one
+  filled with the accent), a floating capsule bottom bar aligned to the card
+  column, the content capped at 720pt and centred so it does not stretch on a
+  tablet, and muted text that clears 4.5:1 on both themes (#6C6C72 light /
+  #B0B0B8 dark). The frosted glass is still an option (设置 → 设计参数 →
+  玻璃材质), off by default.
+- 传输「自动」: UDP first, the TCP/TLS stream when UDP does not come up in
+  8 s or carries nothing back while sending, and back to UDP when a 30 s
+  probe gets through (`internal/yamabiko/autotransport.go`); the chnRoute
+  rule book's date and size with 立即更新 (Loyalsoldier/geoip cn.txt, 4,139
+  IPv4 CIDRs, refreshed every 7 days; `mobile/chnroute.go`) and the 诊断日志
+  page. Per-app routing (设置 → 分应用代理, `lib/pages/per_app_page.dart`):
+  不启用 / 仅选中 / 排除选中 over the launcher apps (icons rendered by the
+  `listApps` channel), handed to YamabikoVpnService as `addAllowedApplication`
+  / `addDisallowedApplication` and applied on the next connect.
 - 设置 → 分流规则 (`lib/pages/split_page.dart`) is the Windows panel's 分流
   on a phone, a segment each: 域名 — the names desk's rules (`route.rules`:
   suffix / domain / keyword → 直连 / 隧道 / 拦截 / a lane), 试查 a name
@@ -52,7 +60,7 @@ gomobile-bound Go core and adds two things the iOS trial does not have:
   (`GET /flows`: app, destination, direct or tunnel, bytes). With lanes the
   config lists `nodes` and `active` instead of `exits` (a lane can only name
   a node), so 端口跳跃 is off while they are set. A subscription URL
-  (节点 page → 订阅链接…, `lib/pages/subscription_page.dart`) fills the node
+  (代理 page → 订阅链接…, `lib/pages/subscription_page.dart`) fills the node
   list from tsubasa:// links; fetching it again replaces what it gave last
   time and keeps the nodes added by hand.
 

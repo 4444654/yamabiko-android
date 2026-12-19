@@ -8,11 +8,13 @@
 **English** | [日本語](README.ja.md)
 
 > **Android client:** this repository adds an Android build of the trial
-> Flutter app (`mobile/trial/`): a three-page Flutter UI plus a Kotlin
-> `VpnService` that feeds the TUN interface straight to the gomobile-bound Go
-> core's own adapter mode (`mobile.StartTunnel` / `PacketFlow`). See
-> [NOTICE.md](NOTICE.md) for the change list and
-> [mobile/trial/README.md](mobile/trial/README.md) for build steps.
+> Flutter app (`mobile/trial/`): a four-tab Flutter UI (仪表盘 / 流量 / 代理 /
+> 设置) plus a Kotlin `VpnService` that feeds the TUN interface straight to the
+> gomobile-bound Go core's own adapter mode (`mobile.StartTunnel` /
+> `PacketFlow`). See [NOTICE.md](NOTICE.md) for the change list and
+> [mobile/trial/README.md](mobile/trial/README.md) for build steps; APKs are
+> on the [releases](https://github.com/jidori0527/yamabiko-android/releases)
+> page and at `https://dl.1122275.xyz/yamabiko-android-<abi>-<ver>.apk`.
 
 # yamabiko
 
