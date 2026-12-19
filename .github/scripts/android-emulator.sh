@@ -58,7 +58,19 @@ if ! grep -q TUNNEL_UP "$RUNNER_TEMP/tunnel-test.log" 2>/dev/null; then
   exit 1
 fi
 
-OUT=$(adb shell "timeout 60 /data/local/tmp/httpget '$PAGE'" | tr -d '\r')
+OUT=""
+for i in $(seq 1 12); do
+  OUT=$(adb shell "timeout 20 /data/local/tmp/httpget '$PAGE'" 2>&1 | tr -d '\r' || true)
+  echo "httpget attempt $i: $OUT"
+  case "$OUT" in
+    "200 262144") break ;;
+  esac
+  # The tunnel has just come up: the first fetch can still be refused or
+  # cut short (the exit's own handshake for the stream, the system's routes
+  # settling). Try again; the test itself is polling the same counters.
+  kill -0 $TEST_PID 2>/dev/null || break
+  sleep 3
+done
 echo "httpget through the phone: $OUT"
 
 set +e
