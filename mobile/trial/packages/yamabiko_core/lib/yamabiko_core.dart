@@ -43,8 +43,25 @@ class YamabikoCore {
   /// adapter is to have and raises the system tunnel on it. Completes true
   /// once the tunnel is up; false when the permission was refused; throws a
   /// [PlatformException] whose message says why when it could not come up.
-  static Future<bool> startVpn(String config) async =>
-      await _channel.invokeMethod<bool>('startVpn', config) ?? false;
+  ///
+  /// [perAppMode] is "" (everything), "allow" (only [perApp]) or "block"
+  /// (everything but [perApp]).
+  static Future<bool> startVpn(
+    String config, {
+    String perAppMode = '',
+    List<String> perApp = const [],
+  }) async =>
+      await _channel.invokeMethod<bool>('startVpn', {
+        'config': config,
+        'perAppMode': perAppMode,
+        'perApp': perApp,
+      }) ??
+      false;
+
+  /// The launchable apps as JSON: [{"package", "label", "icon"}] (`icon` is a
+  /// PNG path in the cache dir, "" when it could not be rendered).
+  static Future<String> listApps() async =>
+      await _channel.invokeMethod<String>('listApps') ?? '[]';
 
   /// Lowers the VPN tunnel.
   static Future<bool> stopVpn() async =>

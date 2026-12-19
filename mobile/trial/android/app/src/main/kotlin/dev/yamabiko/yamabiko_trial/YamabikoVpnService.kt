@@ -48,6 +48,10 @@ class YamabikoVpnService : VpnService() {
     @Volatile private var starting = false
     @Volatile private var stopping = false
 
+    /** Per-app routing: "" off, "allow" only [perApp], "block" all but [perApp]. */
+    private var perAppMode: String = ""
+    private var perApp: ArrayList<String> = arrayListOf()
+
     private var reader: Thread? = null
     private val writeLock = Any()
 
@@ -65,6 +69,8 @@ class YamabikoVpnService : VpnService() {
         }
         if (running || starting) return START_STICKY
         val config = intent?.getStringExtra(EXTRA_CONFIG) ?: ""
+        perAppMode = intent?.getStringExtra(EXTRA_PERAPP_MODE) ?: ""
+        perApp = intent?.getStringArrayListExtra(EXTRA_PERAPP) ?: arrayListOf()
         if (config.isEmpty()) {
             stopSelf()
             return START_NOT_STICKY
@@ -140,7 +146,28 @@ class YamabikoVpnService : VpnService() {
             settings.optJSONArray("dns")?.let { a ->
                 for (i in 0 until a.length()) b.addDnsServer(a.getString(i))
             }
-            b.addDisallowedApplication(packageName)
+            // Per-app routing. In "allow" mode only the listed packages enter
+            // the tunnel (this app is not one of them, so it stays direct);
+            // in "block" (and the default) everything but this app and the
+            // listed packages does.
+            if (perAppMode == "allow" && perApp.isNotEmpty()) {
+                for (p in perApp) {
+                    try {
+                        b.addAllowedApplication(p)
+                    } catch (_: Throwable) {
+                    }
+                }
+            } else {
+                b.addDisallowedApplication(packageName)
+                if (perAppMode == "block") {
+                    for (p in perApp) {
+                        try {
+                            b.addDisallowedApplication(p)
+                        } catch (_: Throwable) {
+                        }
+                    }
+                }
+            }
             b.establish()
         } catch (t: Throwable) {
             Log.w(TAG, "establish failed", t)
@@ -440,6 +467,8 @@ class YamabikoVpnService : VpnService() {
         private const val NOTIF_ID = 31980
         private const val EXTRA_CONFIG = "config"
         private const val EXTRA_STOP = "stop"
+        private const val EXTRA_PERAPP_MODE = "perAppMode"
+        private const val EXTRA_PERAPP = "perApp"
         private const val V6_ADDR = "fd79:616d:6162::2"
 
         /** Set by the service (same process) once establish() returned. */

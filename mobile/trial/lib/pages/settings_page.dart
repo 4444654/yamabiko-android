@@ -9,6 +9,7 @@ import '../update_ui.dart';
 import '../widgets.dart';
 import 'design_page.dart';
 import 'logs_page.dart';
+import 'per_app_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -118,6 +119,48 @@ class _SettingsPageState extends State<SettingsPage> {
                             ),
                           ),
                         ],
+                      ),
+                    ),
+                    const _SectionLabel('分应用代理'),
+                    AppCard(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                          ),
+                          leading: Icon(
+                            Icons.apps_outlined,
+                            color: YamabikoColors.green,
+                            size: 22,
+                          ),
+                          title: const Text(
+                            '分应用代理',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: Text(
+                            _perAppLine(s),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: YamabikoColors.greyText,
+                            ),
+                          ),
+                          trailing: const Icon(
+                            Icons.chevron_right,
+                            color: YamabikoColors.greyText,
+                          ),
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const PerAppPage(),
+                              ),
+                            );
+                          },
+                        ),
                       ),
                     ),
                     const _SectionLabel('外观与主题'),
@@ -413,6 +456,13 @@ class _PaletteTile extends StatelessWidget {
       ),
     );
   }
+}
+
+String _perAppLine(AppState s) {
+  if (s.perAppMode == 'off' || s.perApp.isEmpty) return '关闭 · 全部应用走隧道';
+  return s.perAppMode == 'allow'
+      ? '仅选中的 ${s.perApp.length} 个应用走隧道'
+      : '${s.perApp.length} 个应用不走隧道';
 }
 
 String _thousands(int n) {
