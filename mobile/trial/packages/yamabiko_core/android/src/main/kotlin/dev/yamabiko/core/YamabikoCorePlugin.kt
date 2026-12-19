@@ -152,6 +152,13 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
                 }.start()
             }
             "vpnActive" -> result.success(vpnUp())
+            "takeUserStop" -> {
+                // The tunnel was lowered by the stop action (notification
+                // button): read and clear, so the app shows "stopped" once.
+                val was = System.getProperty(PROP_USER_STOP) == "1"
+                if (was) System.setProperty(PROP_USER_STOP, "0")
+                result.success(was)
+            }
             "chnrouteInfo" -> result.success(mobile.Mobile.chnrouteInfo())
             "updateChnroute" -> background(result) { mobile.Mobile.updateChnroute() }
             "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "")
@@ -366,5 +373,8 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
 
         /** Set by YamabikoVpnService (same process) once establish() returned. */
         const val PROP_VPN_OURS = "yamabiko.vpn.ours"
+
+        /** Set by YamabikoVpnService when the stop action lowered the tunnel. */
+        const val PROP_USER_STOP = "yamabiko.vpn.userstop"
     }
 }
