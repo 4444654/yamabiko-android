@@ -300,17 +300,26 @@ class SegmentedControl<T> extends StatelessWidget {
 }
 
 /// The 分流策略 control (规则模式 / 全局模式), shared by run and settings.
+///
+/// It listens to the state itself: it is placed as `const SplitControl()`,
+/// and Flutter skips a child whose widget instance is identical on a parent
+/// rebuild — so it would never pick up a switch made elsewhere (or its own).
 class SplitControl extends StatelessWidget {
   const SplitControl({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final s = AppState.instance;
-    return SegmentedControl<SplitMode>(
-      values: const [SplitMode.rule, SplitMode.global],
-      labels: const ['规则模式', '全局模式'],
-      value: s.split,
-      onChanged: s.setSplit,
+    return ListenableBuilder(
+      listenable: AppState.instance,
+      builder: (context, _) {
+        final s = AppState.instance;
+        return SegmentedControl<SplitMode>(
+          values: const [SplitMode.rule, SplitMode.global],
+          labels: const ['规则模式', '全局模式'],
+          value: s.split,
+          onChanged: s.setSplit,
+        );
+      },
     );
   }
 }

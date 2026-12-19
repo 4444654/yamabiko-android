@@ -26,6 +26,7 @@ import 'package:yamabiko_core/yamabiko_core.dart';
 import 'package:yamabiko_trial/app_state.dart';
 import 'package:yamabiko_trial/main.dart';
 import 'package:yamabiko_trial/models.dart';
+import 'package:yamabiko_trial/widgets.dart';
 
 const exitAt = String.fromEnvironment('EXIT');
 const password = String.fromEnvironment('PASSWORD');
@@ -121,6 +122,30 @@ void main() {
             'the page did not come through the tunnel (bytesDown '
             '${AppState.instance.stats?.bytesDown} from $before)',
         limit: const Duration(seconds: 120),
+      );
+
+      // Switching the split while connected rebuilds the tunnel with the new
+      // configuration: the control shows the new mode and the tunnel, torn
+      // down and raised again, comes back as connected.
+      final was = AppState.instance.connectedAt;
+      await tester.tap(find.text('规则模式'));
+      await tester.pump();
+      expect(
+        tester
+            .widget<SegmentedControl<SplitMode>>(
+              find.byType(SegmentedControl<SplitMode>),
+            )
+            .value,
+        SplitMode.rule,
+        reason: 'the split control did not show the mode it was switched to',
+      );
+      await pumpUntil(
+        tester,
+        () =>
+            AppState.instance.conn == ConnState.connected &&
+            AppState.instance.connectedAt != was,
+        why: 'the tunnel did not come back after switching to rule mode',
+        limit: const Duration(seconds: 90),
       );
 
       await tester.tap(find.text('断开连接'));
