@@ -1,22 +1,22 @@
 {
-  "version": "2.9.0",
-  "notes": "2.9.0: 跟上上游 rc.3 — 新增「握手伪装」Chrome 握手（look），一键把连接伪装成浏览器的 QUIC 握手；核心换 tsubasa rc.3（窄带流、多端口服务端等）",
-  "publishedAt": "2026-12-19T14:21:50Z",
+  "version": "2.9.1",
+  "notes": "2.9.1: 检查更新改为先问 GitHub Releases（assets 里带 sha256），dl 清单做兜底",
+  "publishedAt": "2026-12-19T14:59:07Z",
   "apks": {
     "arm64-v8a": {
-      "url": "https://dl.1122275.xyz/yamabiko-android-arm64-v8a-2.9.0.apk",
+      "url": "https://dl.1122275.xyz/yamabiko-android-arm64-v8a-2.9.1.apk",
       "size": 32073587,
-      "sha256": "318884245331f3ac1bfacbda1411337dfd1cf2f4379083827c98384a6489bc9b"
+      "sha256": "9d3f3c08deaa392f070460c4dffc6cbc2dabcbf5093168d67ce6aa21ac921d76"
     },
     "armeabi-v7a": {
-      "url": "https://dl.1122275.xyz/yamabiko-android-armeabi-v7a-2.9.0.apk",
-      "size": 29447097,
-      "sha256": "2b4e4ca5b7622b0aeba2cce23df35803fecfcb9b6ea5630bc8f14932779da4b3"
+      "url": "https://dl.1122275.xyz/yamabiko-android-armeabi-v7a-2.9.1.apk",
+      "size": 29447101,
+      "sha256": "e66fd816c7a57a07affb1cec4d25d0908b84e66bcb4feee76723814e656dece1"
     },
     "x86_64": {
-      "url": "https://dl.1122275.xyz/yamabiko-android-x86_64-2.9.0.apk",
+      "url": "https://dl.1122275.xyz/yamabiko-android-x86_64-2.9.1.apk",
       "size": 34318916,
-      "sha256": "f6ad686c9cbaf7054bb3dce98adc98ca5c919caa7a507c5583ae08be16dd9e46"
+      "sha256": "2716aae21789d9356b8b3cbf8a4fe5f56ff0618fbcf2224a91dfa8b1bf80c4ec"
     }
   }
 }

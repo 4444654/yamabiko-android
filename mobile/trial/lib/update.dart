@@ -10,7 +10,8 @@
 //   {"version": "2.0.17", "notes": "...",
 //    "apks": {"arm64-v8a": {"url": "...", "size": 30586247, "sha256": "..."}, ...}}
 //
-// GitHub's newest release is the fallback when the host cannot be reached.
+// GitHub's newest release is asked first; the host's manifest is the
+// fallback for when GitHub cannot be reached.
 
 import 'dart:convert';
 import 'dart:io';
@@ -20,11 +21,11 @@ import 'package:yamabiko_core/yamabiko_core.dart';
 
 import 'theme.dart';
 
-/// The manifest the project's own file host serves.
+/// The manifest the project's own file host serves (the fallback).
 const kUpdateManifestUrl =
     'https://dl.1122275.xyz/yamabiko-android-update.json';
 
-/// The project's newest GitHub release, same packages, as a fallback.
+/// The project's newest GitHub release, same packages, asked first.
 const kUpdateReleaseUrl =
     'https://api.github.com/repos/jidori0527/yamabiko-android/releases/latest';
 
@@ -167,17 +168,17 @@ Future<String?> _get(Uri uri) async {
   }
 }
 
-/// Looks for the newest release: the project's manifest first, GitHub's
-/// release answer after. Null when neither could be had.
+/// Looks for the newest release: GitHub's release answer first, the
+/// project's manifest after. Null when neither could be had.
 Future<UpdateInfo?> fetchUpdateInfo() async {
-  final text = await _get(Uri.parse(kUpdateManifestUrl));
-  if (text != null) {
-    final info = parseManifest(text);
-    if (info != null) return info;
-  }
   final gh = await _get(Uri.parse(kUpdateReleaseUrl));
   if (gh != null) {
     final info = parseGithubRelease(gh);
+    if (info != null) return info;
+  }
+  final text = await _get(Uri.parse(kUpdateManifestUrl));
+  if (text != null) {
+    final info = parseManifest(text);
     if (info != null) return info;
   }
   return null;
