@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -50,7 +51,78 @@ void main() {
       expect(NodeConfig.fromLink(''), isNull);
       expect(NodeConfig.fromLink('http://198.51.100.10:15300'), isNull);
       expect(NodeConfig.fromLink('tsubasa://pw@198.51.100.10'), isNull);
+      expect(NodeConfig.fromLink('tsubasa://pw@198.51.100.10:0'), isNull);
       expect(NodeConfig.fromLink('not a link'), isNull);
+      expect(
+        NodeConfig.fromLink(
+          'tsubasa://k1@198.51.100.1:12364?look=quic&sni=www.example.com#JP\n'
+          'tsubasa://k2@198.51.100.2:12364?look=quic&sni=www.example.com#DE',
+        ),
+        isNull,
+      );
+      expect(
+        NodeConfig.fromLink(
+          'tsubasa://k1@198.51.100.1:12364#JP tsubasa://k2@198.51.100.2:12364#DE',
+        ),
+        isNull,
+      );
+    });
+
+    test('parseLinks extracts multiple newline-separated links', () {
+      final res = NodeConfig.parseLinks(
+        'tsubasa://key1@198.51.100.1:12364?look=quic&sni=www.example.com#JP\r\n'
+        '\n'
+        'tsubasa://key2@198.51.100.2:12364?look=quic&sni=www.example.com#DE\n'
+        'tsubasa://key3@198.51.100.3:12364?look=quic&sni=www.example.com#US',
+      );
+      expect(res.invalidCount, 0);
+      expect(res.nodes, hasLength(3));
+      expect(res.nodes.map((n) => n.name).toList(), ['JP', 'DE', 'US']);
+      expect(res.nodes.map((n) => n.server).toList(), [
+        '198.51.100.1:12364',
+        '198.51.100.2:12364',
+        '198.51.100.3:12364',
+      ]);
+      expect(res.nodes.every((n) => n.look == 'quic'), isTrue);
+      expect(res.nodes.every((n) => n.sni == 'www.example.com'), isTrue);
+    });
+
+    test('parseLinks handles single-line, adjacent, quoted, base64 and comments', () {
+      // Space-separated and directly adjacent links on one line.
+      final inline = NodeConfig.parseLinks(
+        'tsubasa://k1@198.51.100.1:12364#JP '
+        'tsubasa://k2@198.51.100.2:12364#DE'
+        'tsubasa://k3@198.51.100.3:12364#US',
+      );
+      expect(inline.invalidCount, 0);
+      expect(inline.nodes.map((n) => n.name).toList(), ['JP', 'DE', 'US']);
+
+      // Spaces inside a single link fragment are preserved.
+      final spacedName = NodeConfig.parseLinks(
+        'tsubasa://k1@198.51.100.1:12364#NL 节点 (高速)',
+      );
+      expect(spacedName.nodes, hasLength(1));
+      expect(spacedName.nodes.first.name, 'NL 节点 (高速)');
+
+      // Quoted TOML array, prefix labels, comments and malformed links.
+      final mixed = NodeConfig.parseLinks(
+        '# tsubasa://ignored@198.51.100.9:12364#Ignored\n'
+        'nodes = ["tsubasa://k1@198.51.100.1:12364#JP", "tsubasa://k2@198.51.100.2:12364#DE"]\n'
+        '日本: tsubasa://k3@198.51.100.3:12364#US\n'
+        'tsubasa://broken-no-port\n',
+      );
+      expect(mixed.nodes.map((n) => n.name).toList(), ['JP', 'DE', 'US']);
+      expect(mixed.invalidCount, 1);
+
+      // Base64 without padding.
+      final b64 = base64Encode(
+        utf8.encode(
+          'tsubasa://k1@198.51.100.1:12364#JP\n'
+          'tsubasa://k2@198.51.100.2:12364#DE\n',
+        ),
+      ).replaceAll('=', '');
+      final decoded = NodeConfig.fromLinks(b64);
+      expect(decoded.map((n) => n.name).toList(), ['JP', 'DE']);
     });
 
     test('feature tags follow the options', () {

@@ -1,0 +1,63 @@
+name: build-apk
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/build-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.1
+          cache: true
+      - name: Build Go core AAR
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          go get golang.org/x/mobile/bind@latest
+          "$(go env GOPATH)/bin/gomobile" init
+          mkdir -p mobile/trial/packages/yamabiko_core/android/libs
+          CGO_ENABLED=0 "$(go env GOPATH)/bin/gomobile" bind -target=android -androidapi 24 \
+            -o mobile/trial/packages/yamabiko_core/android/libs/yamabiko.aar ./mobile
+          ls -la mobile/trial/packages/yamabiko_core/android/libs/yamabiko.aar
+          git checkout -- go.mod go.sum
+      - name: Analyze and test Flutter app
+        working-directory: mobile/trial
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+      - name: Build release APKs
+        working-directory: mobile/trial
+        run: |
+          flutter build apk --release --split-per-abi
+          mkdir -p build/release-apks
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk build/release-apks/yamabiko-android-arm64-v8a.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk build/release-apks/yamabiko-android-armeabi-v7a.apk
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk build/release-apks/yamabiko-android-x86_64.apk
+          ls -lh build/release-apks/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yamabiko-android-apks
+          path: mobile/trial/build/release-apks/*.apk
+          retention-days: 14

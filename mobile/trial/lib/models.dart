@@ -21,6 +21,13 @@ String _normTransport(String? v) {
   }
 }
 
+/// Result of extracting one or more `tsubasa://` links from free-form text.
+class ParsedNodeLinks {
+  final List<NodeConfig> nodes;
+  final int invalidCount;
+  const ParsedNodeLinks(this.nodes, {this.invalidCount = 0});
+}
+
 class NodeConfig {
   final String name;
   final String server; // host:port
@@ -85,13 +92,28 @@ class NodeConfig {
     return '${server.substring(0, i)}:$port';
   }
 
-  /// Parses `tsubasa://密钥@主机:端口?obfs=quic&hop=15000-15999&sni=域名#名称`.
+  static final RegExp _schemeRe = RegExp(r'tsubasa://', caseSensitive: false);
+  static final RegExp _invisibleRe = RegExp(r'[\u200B-\u200D\u2060\uFEFF]');
+
+  /// Parses a single `tsubasa://密钥@主机:端口?obfs=quic&hop=15000-15999&sni=域名#名称`.
+  ///
+  /// Rejects multi-line input or strings containing more than one `tsubasa://`
+  /// link so trailing lines cannot be swallowed into `#名称`; use [parseLinks]
+  /// or [fromLinks] for multi-node text.
   static NodeConfig? fromLink(String raw) {
-    final s = raw.trim();
-    if (s.isEmpty || !s.toLowerCase().startsWith('tsubasa://')) return null;
+    final s = raw.replaceAll(_invisibleRe, '').trim();
+    if (s.isEmpty ||
+        s.contains('\n') ||
+        s.contains('\r') ||
+        !s.toLowerCase().startsWith('tsubasa://') ||
+        s.indexOf(_schemeRe, 10) != -1) {
+      return null;
+    }
     final u = Uri.tryParse(s);
     if (u == null || u.scheme.toLowerCase() != 'tsubasa') return null;
-    if (u.host.isEmpty || !u.hasPort) return null;
+    if (u.host.isEmpty || !u.hasPort || u.port < 1 || u.port > 65535) {
+      return null;
+    }
 
     // Uri.userInfo is percent-encoded; the key is whatever the server uses.
     var pw = u.userInfo;
@@ -132,6 +154,87 @@ class NodeConfig {
       tunAddr: (q['tun'] ?? q['tunAddr'] ?? '').trim(),
     );
   }
+
+  /// Decodes a plain or URL-safe base64 payload (with or without `=` padding)
+  /// when it decodes to text containing `tsubasa://`; otherwise returns [text].
+  static String _maybeDecodeBase64(String text) {
+    final body = text.replaceAll(_invisibleRe, '').trim();
+    if (body.isEmpty || _schemeRe.hasMatch(body)) return body;
+    final compact = body.replaceAll(RegExp(r'\s+'), '');
+    if (compact.length < 16) return body;
+    final rem = compact.length % 4;
+    if (rem == 1) return body;
+    final padded = rem == 0
+        ? compact
+        : compact.padRight(compact.length + (4 - rem), '=');
+    for (final decode in [base64Decode, base64Url.decode]) {
+      try {
+        final dec = utf8.decode(decode(padded));
+        if (_schemeRe.hasMatch(dec)) return dec;
+      } catch (_) {}
+    }
+    return body;
+  }
+
+  /// Extracts all `tsubasa://` links from [raw]: supports multi-line pastes,
+  /// multiple links on one line (space/comma/semicolon-separated or adjacent),
+  /// quoted/TOML-wrapped links, and base64-wrapped lists. Blank lines and `#`
+  /// comment lines are skipped; malformed `tsubasa://` links are counted in
+  /// [ParsedNodeLinks.invalidCount].
+  static ParsedNodeLinks parseLinks(String raw) {
+    final clean = _maybeDecodeBase64(raw).replaceAll(_invisibleRe, '');
+    final nodes = <NodeConfig>[];
+    var invalid = 0;
+
+    for (final line in clean.split(RegExp(r'\r?\n'))) {
+      final trimmedLine = line.trim();
+      if (trimmedLine.isEmpty || trimmedLine.startsWith('#')) continue;
+
+      final matches = _schemeRe.allMatches(line).toList();
+      if (matches.isEmpty) continue;
+
+      for (var i = 0; i < matches.length; i++) {
+        final start = matches[i].start;
+        final end = i + 1 < matches.length ? matches[i + 1].start : line.length;
+        var candidate = line.substring(start, end).trim();
+
+        // Trim matching wrapper quotes/backticks/angle brackets (e.g. from TOML
+        // `nodes = ["tsubasa://...", "tsubasa://..."]` or inline code).
+        if (start > 0) {
+          final close = switch (line[start - 1]) {
+            '"' => '"',
+            "'" => "'",
+            '`' => '`',
+            '<' => '>',
+            _ => null,
+          };
+          if (close != null) {
+            final ci = candidate.indexOf(close);
+            if (ci > 0) candidate = candidate.substring(0, ci).trim();
+          }
+        }
+
+        // Strip list separators between adjacent links on the same line.
+        if (i + 1 < matches.length) {
+          candidate = candidate
+              .replaceFirst(RegExp(r'[,;，；、]+\s*$'), '')
+              .trim();
+        }
+
+        final node = fromLink(candidate);
+        if (node != null) {
+          nodes.add(node);
+        } else {
+          invalid++;
+        }
+      }
+    }
+
+    return ParsedNodeLinks(nodes, invalidCount: invalid);
+  }
+
+  /// Convenience wrapper returning only the valid nodes from [parseLinks].
+  static List<NodeConfig> fromLinks(String raw) => parseLinks(raw).nodes;
 
   /// The share link for this node (the reverse of [fromLink]).
   String toLink() {

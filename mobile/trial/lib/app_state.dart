@@ -412,10 +412,29 @@ class AppState extends ChangeNotifier {
   // ---------------------------------------------------------------- node edits
 
   Future<void> addNode(NodeConfig n) async {
-    nodes.add(n);
-    if (nodes.length == 1) activeIndex = 0;
+    await addNodes([n]);
+  }
+
+  /// Appends [list] in a single persist/notify pass and returns how many nodes
+  /// were actually added. When [skipDuplicates] is true, nodes whose canonical
+  /// share link already exists (in [nodes] or earlier in [list]) are skipped.
+  Future<int> addNodes(
+    Iterable<NodeConfig> list, {
+    bool skipDuplicates = false,
+  }) async {
+    final seen = skipDuplicates ? {for (final n in nodes) n.toLink()} : null;
+    final fresh = <NodeConfig>[];
+    for (final n in list) {
+      if (seen != null && !seen.add(n.toLink())) continue;
+      fresh.add(n);
+    }
+    if (fresh.isEmpty) return 0;
+    final wasEmpty = nodes.isEmpty;
+    nodes.addAll(fresh);
+    if (wasEmpty) activeIndex = 0;
     await _persist();
     notifyListeners();
+    return fresh.length;
   }
 
   Future<void> updateNode(int index, NodeConfig n) async {
@@ -716,26 +735,9 @@ class AppState extends ChangeNotifier {
   }
 
   /// The nodes a subscription body holds: plain or base64-wrapped tsubasa://
-  /// links, one per line; other lines are skipped.
-  static List<NodeConfig> parseSubscriptionText(String text) {
-    var body = text.trim();
-    if (!body.contains('tsubasa://')) {
-      try {
-        final dec = utf8.decode(
-          base64Decode(body.replaceAll(RegExp(r'\s+'), '')),
-        );
-        if (dec.contains('tsubasa://')) body = dec;
-      } catch (_) {}
-    }
-    final out = <NodeConfig>[];
-    for (final line in body.split(RegExp(r'\r?\n'))) {
-      final t = line.trim();
-      if (!t.startsWith('tsubasa://')) continue;
-      final n = NodeConfig.fromLink(t);
-      if (n != null) out.add(n);
-    }
-    return out;
-  }
+  /// links; blank lines and `#` comment lines are skipped.
+  static List<NodeConfig> parseSubscriptionText(String text) =>
+      NodeConfig.fromLinks(text);
 
   // --------------------------------------------------------------- rule book
 
