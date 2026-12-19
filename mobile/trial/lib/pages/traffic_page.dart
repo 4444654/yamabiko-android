@@ -24,7 +24,7 @@ class TrafficPage extends StatelessWidget {
         return SafeArea(
           bottom: false,
           child: ListView(
-            padding: const EdgeInsets.only(bottom: 28),
+            padding: const EdgeInsets.only(bottom: 40),
             children: [
               const PageHeader(title: '流量'),
               if (t == null)
@@ -340,7 +340,7 @@ class _TrafficHostsPageState extends State<TrafficHostsPage> {
                   ),
                 )
               : ListView(
-                  padding: const EdgeInsets.only(bottom: 28),
+                  padding: const EdgeInsets.only(bottom: 40),
                   children: [
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
@@ -427,7 +427,7 @@ class TrafficAppsPage extends StatelessWidget {
                   ),
                 )
               : ListView(
-                  padding: const EdgeInsets.only(bottom: 28),
+                  padding: const EdgeInsets.only(bottom: 40),
                   children: [
                     Padding(
                       padding: EdgeInsets.fromLTRB(22, 10, 22, 0),
@@ -485,7 +485,7 @@ class TrafficCandidatesPage extends StatelessWidget {
         return Scaffold(
           appBar: AppBar(title: const Text('直连候选')),
           body: ListView(
-            padding: const EdgeInsets.only(bottom: 28),
+            padding: const EdgeInsets.only(bottom: 40),
             children: [
               AppCard(
                 child: Text(
@@ -549,7 +549,7 @@ class TrafficSavingsPage extends StatelessWidget {
         return Scaffold(
           appBar: AppBar(title: const Text('直连节省')),
           body: ListView(
-            padding: const EdgeInsets.only(bottom: 28),
+            padding: const EdgeInsets.only(bottom: 40),
             children: [
               AppCard(
                 child: Column(
@@ -631,7 +631,7 @@ class TrafficHoursPage extends StatelessWidget {
         return Scaffold(
           appBar: AppBar(title: const Text('时段分布')),
           body: ListView(
-            padding: const EdgeInsets.only(bottom: 28),
+            padding: const EdgeInsets.only(bottom: 40),
             children: [
               AppCard(
                 child: Column(

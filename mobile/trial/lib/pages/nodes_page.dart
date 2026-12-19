@@ -40,7 +40,7 @@ class _NodesPageState extends State<NodesPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               PageHeader(
-                title: '节点',
+                title: '代理',
                 trailing: PopupMenuButton<String>(
                   icon: Icon(Icons.add, color: YamabikoColors.green, size: 26),
                   tooltip: '',

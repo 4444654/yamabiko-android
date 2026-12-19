@@ -39,13 +39,17 @@ class PageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 14, 16, 6),
+      padding: const EdgeInsets.fromLTRB(20, 18, 12, 6),
       child: Row(
         children: [
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+              style: const TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.4,
+              ),
             ),
           ),
           if (trailing != null) trailing!,
@@ -65,8 +69,8 @@ class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(18),
-    this.margin = const EdgeInsets.fromLTRB(16, 7, 16, 7),
+    this.padding = const EdgeInsets.all(20),
+    this.margin = const EdgeInsets.fromLTRB(16, 8, 16, 8),
   });
 
   @override
@@ -76,7 +80,7 @@ class AppCard extends StatelessWidget {
       builder: (context, _) => GlassSurface(
         padding: scaleInsets(padding, Design.instance.tokens.density),
         margin: margin,
-        radius: 12,
+        radius: 26,
         child: child,
       ),
     );
@@ -129,17 +133,17 @@ class FeatureTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: green
             ? YamabikoColors.greenSoft
             : (dark ? YamabikoColors.tileDark : YamabikoColors.tile),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         text,
         style: TextStyle(
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: FontWeight.w600,
           color: green ? YamabikoColors.green : YamabikoColors.muted(context),
         ),
@@ -237,66 +241,49 @@ class SegmentedControl<T> extends StatelessWidget {
       listenable: Design.instance,
       builder: (context, _) {
         final dark = Theme.of(context).brightness == Brightness.dark;
-        final index = values.indexOf(value);
-        final radius = Design.instance.r(14);
-        return Container(
-          height: 42,
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            color: dark ? const Color(0x40000000) : const Color(0x12000000),
-            borderRadius: BorderRadius.circular(radius),
-            border: Border.all(
-              color: dark ? const Color(0x1FFFFFFF) : const Color(0x14000000),
-              width: 0.5,
-            ),
-          ),
-          child: LayoutBuilder(
-            builder: (context, c) {
-              final seg = c.maxWidth / values.length;
-              return Stack(
-                children: [
-                  AnimatedPositioned(
-                    duration: const Duration(milliseconds: 320),
-                    curve: Curves.easeOutBack,
-                    left: seg * (index < 0 ? 0 : index),
-                    top: 0,
-                    bottom: 0,
-                    width: seg,
-                    child: GlassLens(
-                      radius: BorderRadius.circular(Design.instance.r(11)),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      for (var i = 0; i < values.length; i++)
-                        Expanded(
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => onChanged(values[i]),
-                            child: Center(
-                              child: Text(
-                                labels[i],
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: values[i] == value
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: values[i] == value
-                                      ? (dark ? Colors.white : Colors.black)
-                                      : YamabikoColors.muted(context),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              );
-            },
-          ),
+        return Row(
+          children: [
+            for (var i = 0; i < values.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Expanded(child: _pill(context, dark, i)),
+            ],
+          ],
         );
       },
+    );
+  }
+
+  // One pill per choice, as in the reference: the chosen one fills with the
+  // accent (white label), the others sit on the quiet tile tone.
+  Widget _pill(BuildContext context, bool dark, int i) {
+    final selected = values[i] == value;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => onChanged(values[i]),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        height: 44,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected
+              ? YamabikoColors.green
+              : (dark ? YamabikoColors.tileDark : YamabikoColors.tile),
+          borderRadius: BorderRadius.circular(
+            22 * Design.instance.tokens.radius,
+          ),
+        ),
+        child: Text(
+          labels[i],
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected
+                ? Colors.white
+                : (dark ? const Color(0xFFE5E5EA) : const Color(0xFF3A3A3C)),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -333,17 +320,28 @@ class ThemeToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    return IconButton(
-      tooltip: '切换浅色与深色模式',
-      icon: Icon(
-        dark ? Icons.wb_sunny_outlined : Icons.nightlight_round,
-        color: YamabikoColors.green,
-        size: 22,
+    return Tooltip(
+      message: '切换浅色与深色模式',
+      child: Material(
+        color: dark ? YamabikoColors.tileDark : Colors.white,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: () {
+            final s = AppState.instance;
+            s.setThemeMode(dark ? 'light' : 'dark');
+          },
+          child: SizedBox(
+            width: 42,
+            height: 42,
+            child: Icon(
+              dark ? Icons.wb_sunny_outlined : Icons.nightlight_round,
+              color: YamabikoColors.green,
+              size: 20,
+            ),
+          ),
+        ),
       ),
-      onPressed: () {
-        final s = AppState.instance;
-        s.setThemeMode(dark ? 'light' : 'dark');
-      },
     );
   }
 }

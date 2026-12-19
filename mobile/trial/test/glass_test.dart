@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:yamabiko_trial/glass.dart';
+import 'package:yamabiko_trial/theme.dart';
 import 'package:yamabiko_trial/widgets.dart';
 
 class _Picker extends StatefulWidget {
@@ -24,9 +24,7 @@ class _PickerState extends State<_Picker> {
 }
 
 void main() {
-  testWidgets('the segmented control lens travels to the chosen segment', (
-    tester,
-  ) async {
+  testWidgets('the chosen segment fills with the accent', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
@@ -34,15 +32,25 @@ void main() {
         ),
       ),
     );
-    AnimatedPositioned lens() =>
-        tester.widget<AnimatedPositioned>(find.byType(AnimatedPositioned));
-    expect(find.byType(GlassLens), findsOneWidget);
-    expect(lens().left, 0);
+    Color colorOf(String label) {
+      final box = tester.widget<AnimatedContainer>(
+        find
+            .ancestor(
+              of: find.text(label),
+              matching: find.byType(AnimatedContainer),
+            )
+            .first,
+      );
+      return (box.decoration! as BoxDecoration).color!;
+    }
+
+    expect(colorOf('A'), YamabikoColors.green);
+    expect(colorOf('B'), isNot(YamabikoColors.green));
 
     await tester.tap(find.text('B'));
     await tester.pumpAndSettle();
 
-    // 304 wide, 3px padding and a 0.5px border each side: two segments of 148.5.
-    expect(lens().left, closeTo(148.5, 0.01));
+    expect(colorOf('B'), YamabikoColors.green);
+    expect(colorOf('A'), isNot(YamabikoColors.green));
   });
 }

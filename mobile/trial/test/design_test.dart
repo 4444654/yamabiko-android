@@ -76,8 +76,8 @@ void main() {
     Design.instance.tokens = const DesignTokens(density: 1.2);
     await tester.pumpWidget(app());
     final b = tester.getTopLeft(find.byKey(key));
-    expect(b.dy - a.dy, closeTo(18 * 0.2, 0.01));
-    expect(b.dx - a.dx, closeTo(18 * 0.2, 0.01));
+    expect(b.dy - a.dy, closeTo(20 * 0.2, 0.01));
+    expect(b.dx - a.dx, closeTo(20 * 0.2, 0.01));
   });
 
   testWidgets('glass off swaps the frosted surface for a flat card', (
@@ -110,18 +110,20 @@ void main() {
     await tester.pumpWidget(app());
     BoxDecoration deco() =>
         tester
-                .widget<Container>(
-                  find.descendant(
-                    of: find.byType(SegmentedControl<String>),
-                    matching: find.byType(Container),
-                  ),
+                .widget<AnimatedContainer>(
+                  find
+                      .descendant(
+                        of: find.byType(SegmentedControl<String>),
+                        matching: find.byType(AnimatedContainer),
+                      )
+                      .first,
                 )
                 .decoration!
             as BoxDecoration;
-    expect((deco().borderRadius! as BorderRadius).topLeft.x, 14);
+    expect((deco().borderRadius! as BorderRadius).topLeft.x, 22);
     Design.instance.tokens = const DesignTokens(radius: 1.5);
     await tester.pumpWidget(app());
-    expect((deco().borderRadius! as BorderRadius).topLeft.x, 21);
+    expect((deco().borderRadius! as BorderRadius).topLeft.x, 33);
   });
 
   test('YamabikoColors palette still resolves', () {

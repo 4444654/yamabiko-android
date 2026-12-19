@@ -125,15 +125,40 @@ class GlassSurface extends StatelessWidget {
         final dark = Theme.of(context).brightness == Brightness.dark;
         final rr = radius * t.radius;
         final r = BorderRadius.circular(rr);
+        // The soft two-layer lift of the reference cards: a tight contact
+        // shadow and a wide, quiet one — never a hard drop shadow.
         final shadow = t.shadow <= 0
             ? const <BoxShadow>[]
+            : dark
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.50 * t.shadow),
+                  offset: const Offset(0, 1),
+                  blurRadius: 1,
+                ),
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.55 * t.shadow),
+                  offset: const Offset(0, 10),
+                  blurRadius: 23,
+                  spreadRadius: -4,
+                ),
+              ]
             : [
                 BoxShadow(
-                  color:
-                      (dark ? const Color(0x33000000) : const Color(0x12000000))
-                          .withValues(alpha: (dark ? 0.20 : 0.07) * t.shadow),
-                  blurRadius: 20 * t.radius,
-                  offset: Offset(0, 6 * t.radius),
+                  color: Colors.black.withValues(alpha: 0.05 * t.shadow),
+                  offset: const Offset(0, 1),
+                  blurRadius: 1,
+                ),
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.05 * t.shadow),
+                  offset: const Offset(0, 2),
+                  blurRadius: 4.3,
+                ),
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.09 * t.shadow),
+                  offset: const Offset(0, 12),
+                  blurRadius: 27,
+                  spreadRadius: -6,
                 ),
               ];
         if (!t.glass) {
@@ -151,12 +176,9 @@ class GlassSurface extends StatelessWidget {
                   padding: padding,
                   decoration: BoxDecoration(
                     borderRadius: r,
-                    border: Border.all(
-                      color: dark
-                          ? const Color(0x14FFFFFF)
-                          : const Color(0x0F000000),
-                      width: 1,
-                    ),
+                    border: dark
+                        ? Border.all(color: const Color(0x14FFFFFF), width: 1)
+                        : null,
                   ),
                   child: child,
                 ),

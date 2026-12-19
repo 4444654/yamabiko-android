@@ -148,52 +148,56 @@ class _MainShellState extends State<MainShell> {
           ],
         ),
       ),
-      bottomNavigationBar: ClipRect(
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(
-                top: BorderSide(
-                  color: dark
-                      ? const Color(0x1FFFFFFF)
-                      : const Color(0x12000000),
-                  width: 0.5,
-                ),
+      bottomNavigationBar: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: dark ? YamabikoColors.cardDark : Colors.white,
+                borderRadius: BorderRadius.circular(30),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: dark ? 0.45 : 0.06),
+                    offset: const Offset(0, 1),
+                    blurRadius: 1,
+                  ),
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: dark ? 0.45 : 0.10),
+                    offset: const Offset(0, 10),
+                    blurRadius: 24,
+                    spreadRadius: -4,
+                  ),
+                ],
               ),
-            ),
-            child: Center(
-              heightFactor: 1,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(30),
                 child: NavigationBar(
                   selectedIndex: _index,
                   onDestinationSelected: (i) {
                     HapticFeedback.selectionClick();
                     setState(() => _index = i);
                   },
-                  height: 62,
+                  height: 64,
                   elevation: 0,
-                  backgroundColor: dark
-                      ? const Color(0x99202020)
-                      : const Color(0x99FFFFFF),
+                  backgroundColor: Colors.transparent,
                   indicatorColor: YamabikoColors.greenSoft,
                   surfaceTintColor: Colors.transparent,
                   labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
                   destinations: const [
                     NavigationDestination(
-                      icon: Icon(Icons.speed_outlined),
-                      selectedIcon: Icon(Icons.speed),
-                      label: '运行',
+                      icon: Icon(Icons.grid_view_rounded),
+                      label: '仪表盘',
                     ),
                     NavigationDestination(
                       icon: Icon(Icons.show_chart),
                       label: '流量',
                     ),
                     NavigationDestination(
-                      icon: Icon(Icons.hub_outlined),
-                      selectedIcon: Icon(Icons.hub),
-                      label: '节点',
+                      icon: Icon(Icons.public),
+                      label: '代理',
                     ),
                     NavigationDestination(
                       icon: Icon(Icons.settings_outlined),

@@ -1,15 +1,14 @@
-// Yamabiko Android client — the 运行 (run) page.
+// Yamabiko Android client — the 仪表盘 (dashboard) page.
 //
-// The overview is the screen the iOS client opens on: the status card (the
-// whole card is the connect / disconnect button), the 配置 card, the up / down
-// speed cards, and 链路详情 (loss / FEC, counters, the track panel) folded
-// away until asked for. 流量 lives in its own tab since 2.6.0.
+// Laid out after the FlClash dashboard: the status card (state pill, exit
+// address with its tags, the big round switch, 运行时长 / 节点), 网络速度 as
+// one card with two inner tiles, 出站模式, 配置, and 链路详情 folded away until
+// asked for. 流量 lives in its own tab.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
-import '../design.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../update_ui.dart';
@@ -59,7 +58,7 @@ class _RunPageState extends State<RunPage> {
                     ),
                   ),
                 ),
-              const PageHeader(title: 'Yamabiko', trailing: ThemeToggle()),
+              const PageHeader(title: '仪表盘', trailing: ThemeToggle()),
               Expanded(child: _overview(s, node, stats)),
             ],
           ),
@@ -70,7 +69,7 @@ class _RunPageState extends State<RunPage> {
 
   Widget _overview(AppState s, NodeConfig? node, StatsSnapshot? stats) {
     return ListView(
-      padding: const EdgeInsets.only(top: 4, bottom: 28),
+      padding: const EdgeInsets.only(top: 4, bottom: 40),
       children: [
         if (s.updateAvailable != null)
           Padding(
@@ -118,11 +117,12 @@ class _RunPageState extends State<RunPage> {
         if (node == null)
           const _NoNodeCard()
         else ...[
-          _StatusCard(s: s, stats: stats),
+          _StatusCard(s: s, stats: stats, node: node),
           if (s.conn == ConnState.error && s.lastError.isNotEmpty)
             _ErrorCard(s: s),
+          _SpeedCard(s: s),
+          const _OutboundCard(),
           _ConfigCard(s: s, node: node),
-          _SpeedCards(s: s),
           _DetailsToggle(
             open: _details,
             summary: _detailsSummary(s, stats),
@@ -173,13 +173,14 @@ class _NoNodeCard extends StatelessWidget {
   }
 }
 
-/// The status card, after ClashMetaForAndroid's large action card: a filled
-/// card — the accent while running, grey while stopped — with a 30pt icon,
-/// a title and a line of subtext. The whole card is the switch.
+/// The status card, after the reference dashboard: a white card with the
+/// state on top, the exit address and its tags on the left, and the one big
+/// round switch on the right.
 class _StatusCard extends StatelessWidget {
   final AppState s;
   final StatsSnapshot? stats;
-  const _StatusCard({required this.s, required this.stats});
+  final NodeConfig node;
+  const _StatusCard({required this.s, required this.stats, required this.node});
 
   @override
   Widget build(BuildContext context) {
@@ -187,97 +188,276 @@ class _StatusCard extends StatelessWidget {
     final connected = s.isConnected;
     final busy = s.isBusy;
     final st = connected ? stats : null;
-    final activePaths = s.paths.where((p) => p.active).length;
-    final title = connected ? '运行中' : (busy ? '连接中…' : '已停止');
-    final sub = connected
-        ? '已转发 ${formatBytes(s.totalBytesDown + s.totalBytesUp)}'
-              '${st != null ? ' · ${st.rttMs.toStringAsFixed(0)} ms · $activePaths/${s.paths.length} 路活跃' : ''}'
-        : (busy ? '正在建立隧道…' : '点此启动');
-    final bg = connected
-        ? YamabikoColors.green
-        : (dark ? YamabikoColors.cardDark : YamabikoColors.stopped);
-    final shadow = Design.instance.tokens.shadow;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: busy
-          ? null
-          : () {
-              HapticFeedback.mediumImpact();
-              connected ? s.stop() : s.start();
-            },
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(16, 7, 16, 7),
-        constraints: const BoxConstraints(minHeight: 85),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(Design.instance.r(8)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: dark ? 0.35 : 0.16),
-              blurRadius: 10 * shadow,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            busy
-                ? const SizedBox(
-                    width: 26,
-                    height: 26,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : Icon(
-                    connected
-                        ? Icons.check_circle_outline
-                        : Icons.block_outlined,
-                    size: 30,
-                    color: Colors.white.withValues(
-                      alpha: connected ? 0.95 : 0.72,
-                    ),
-                  ),
-            const SizedBox(width: 20),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    sub,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: Colors.white.withValues(alpha: 0.78),
-                    ),
-                  ),
-                ],
+    final accent = YamabikoColors.green;
+    final host = _hostOf(node.server);
+    final chips = <String>[
+      if (st != null) '质量 ${_qualityOf(st.rttMs)}',
+      ...node.featureTags,
+    ];
+
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(20, 16, 16, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.sensors,
+                size: 18,
+                color: YamabikoColors.muted(context),
               ),
-            ),
-            if (connected)
+              const SizedBox(width: 6),
               Text(
-                '点此断开',
+                '状态',
                 style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.white.withValues(alpha: 0.65),
+                  fontSize: 13,
+                  color: YamabikoColors.muted(context),
                 ),
               ),
-          ],
-        ),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: connected
+                      ? accent.withValues(alpha: 0.12)
+                      : (dark ? YamabikoColors.tileDark : YamabikoColors.tile),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  connected ? '运行中' : (busy ? '连接中' : '未运行'),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: connected ? accent : YamabikoColors.muted(context),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: dark ? YamabikoColors.tileDark : YamabikoColors.tile,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  _countryCode(node.name),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: YamabikoColors.muted(context),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      host,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    if (chips.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final c in chips)
+                            FeatureTag(c, green: c == '质量 优秀' || c == '质量 良好'),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              _SwitchButton(
+                connected: connected,
+                busy: busy,
+                onTap: () {
+                  HapticFeedback.mediumImpact();
+                  connected ? s.stop() : s.start();
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: _kv(
+                  context,
+                  '运行时长',
+                  connected ? _fmtDuration(s.uptime) : '—',
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: _kv(context, '节点', node.name)),
+            ],
+          ),
+        ],
       ),
     );
   }
+}
+
+Widget _kv(BuildContext context, String label, String value) {
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: TextStyle(fontSize: 12, color: YamabikoColors.muted(context)),
+      ),
+      const SizedBox(height: 3),
+      Text(
+        value,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      ),
+    ],
+  );
+}
+
+/// The big round switch of the status card.
+class _SwitchButton extends StatelessWidget {
+  final bool connected;
+  final bool busy;
+  final VoidCallback onTap;
+  const _SwitchButton({
+    required this.connected,
+    required this.busy,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = YamabikoColors.green;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: busy ? null : onTap,
+      child: Container(
+        width: 58,
+        height: 58,
+        decoration: BoxDecoration(
+          color: accent,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: accent.withValues(alpha: 0.38),
+              blurRadius: 18,
+              spreadRadius: 1,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: busy
+            ? const Padding(
+                padding: EdgeInsets.all(18),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            : Icon(
+                connected ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                color: Colors.white,
+                size: 32,
+              ),
+      ),
+    );
+  }
+}
+
+/// 出站模式: the reference's segment card — 规则 / 全局 — with a line of
+/// explanation underneath.
+class _OutboundCard extends StatelessWidget {
+  const _OutboundCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppState.instance;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.alt_route,
+                size: 18,
+                color: YamabikoColors.muted(context),
+              ),
+              const SizedBox(width: 6),
+              const Text(
+                '出站模式',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const SplitControl(),
+          const SizedBox(height: 10),
+          Text(
+            s.split == SplitMode.global ? '所有公网流量均经隧道传输' : '智能分流本地直连与远端隧道流量',
+            style: TextStyle(
+              fontSize: 12,
+              color: YamabikoColors.muted(context),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _hostOf(String server) {
+  final i = server.lastIndexOf(':');
+  return i > 0 ? server.substring(0, i) : server;
+}
+
+/// The two-letter badge on the status card: the leading region code of the
+/// node's name (「NL-Example」 → NL), else the name's first two letters.
+String _countryCode(String name) {
+  final m = RegExp(r'^([A-Za-z]{2,3})(?:$|[-\s_])').firstMatch(name.trim());
+  if (m != null) return m.group(1)!.toUpperCase();
+  final letters = name.replaceAll(RegExp(r'[^A-Za-z]'), '');
+  if (letters.length >= 2) return letters.substring(0, 2).toUpperCase();
+  return 'YB';
+}
+
+String _qualityOf(double rttMs) {
+  if (rttMs <= 80) return '优秀';
+  if (rttMs <= 150) return '良好';
+  if (rttMs <= 250) return '普通';
+  return '较差';
+}
+
+String _fmtDuration(Duration d) {
+  final h = d.inHours;
+  final m = d.inMinutes.remainder(60);
+  final sec = d.inSeconds.remainder(60);
+  if (h > 0) return '$h时${m.toString().padLeft(2, '0')}分';
+  if (m > 0) return '$m分${sec.toString().padLeft(2, '0')}秒';
+  return '$sec 秒';
 }
 
 /// The last start error and the way into the core's log, shown under the
@@ -319,8 +499,7 @@ class _ErrorCard extends StatelessWidget {
   }
 }
 
-/// 配置: the node in use — name, address, feature pills — and the split
-/// switch right under it.
+/// 配置: the node in use — its name and address.
 class _ConfigCard extends StatelessWidget {
   final AppState s;
   final NodeConfig node;
@@ -328,7 +507,6 @@ class _ConfigCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tags = node.featureTags;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -336,63 +514,37 @@ class _ConfigCard extends StatelessWidget {
           Row(
             children: [
               Icon(
-                Icons.view_list_outlined,
-                size: 30,
+                Icons.description_outlined,
+                size: 18,
                 color: YamabikoColors.muted(context),
               ),
-              const SizedBox(width: 20),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      '配置',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      '已激活 · ${node.name}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: YamabikoColors.muted(context),
-                      ),
-                    ),
-                  ],
+              const SizedBox(width: 6),
+              const Text(
+                '配置',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+              ),
+              const Spacer(),
+              Text(
+                '已激活',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: YamabikoColors.muted(context),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 12),
+          Text(
+            node.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
           Text(
             node.server,
             style: TextStyle(
-              fontFamily: 'monospace',
               fontSize: 13,
-              color: YamabikoColors.muted(context),
-            ),
-          ),
-          if (tags.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final t in tags) FeatureTag(t, green: t == 'QUIC 伪装'),
-              ],
-            ),
-          ],
-          const SizedBox(height: 14),
-          const SplitControl(),
-          const SizedBox(height: 8),
-          Text(
-            s.split == SplitMode.global ? '所有公网流量均经隧道传输' : '智能分流本地直连与远端隧道流量',
-            style: TextStyle(
-              fontSize: 12,
               color: YamabikoColors.muted(context),
             ),
           ),
@@ -408,38 +560,61 @@ String _fmtRate(double kbps) {
   return '${(kbps / 1000).toStringAsFixed(1)} Mbps';
 }
 
-/// Two cards side by side: ↓ 下载 and ↑ 上传, each with the rate in big digits,
-/// the running total and a mini area chart of the last minute.
-class _SpeedCards extends StatelessWidget {
+/// 网络速度: one card with the two inner tiles of the reference — ↑ 上传 and
+/// ↓ 下载 — each with the rate in big digits, the running total and a mini
+/// area chart of the last minute.
+class _SpeedCard extends StatelessWidget {
   final AppState s;
-  const _SpeedCards({required this.s});
+  const _SpeedCard({required this.s});
 
   @override
   Widget build(BuildContext context) {
     final hist = s.speedHistory;
     final recent = hist.length > 60 ? hist.sublist(hist.length - 60) : hist;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-      child: Row(
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: _SpeedMini(
-              label: '↓ 下载',
-              kbps: s.downKbps,
-              total: formatBytes(s.totalBytesDown),
-              points: [for (final p in recent) p.downKbps],
-              color: YamabikoColors.green,
-            ),
+          Row(
+            children: [
+              Icon(
+                Icons.swap_vert,
+                size: 18,
+                color: YamabikoColors.muted(context),
+              ),
+              const SizedBox(width: 6),
+              const Text(
+                '网络速度',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _SpeedMini(
-              label: '↑ 上传',
-              kbps: s.upKbps,
-              total: formatBytes(s.totalBytesUp),
-              points: [for (final p in recent) p.upKbps],
-              color: YamabikoColors.muted(context),
-            ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _SpeedMini(
+                  label: '↑ 上传',
+                  kbps: s.upKbps,
+                  total: formatBytes(s.totalBytesUp),
+                  points: [for (final p in recent) p.upKbps],
+                  color: dark
+                      ? const Color(0xFFB9BEC6)
+                      : const Color(0xFF6B7280),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _SpeedMini(
+                  label: '↓ 下载',
+                  kbps: s.downKbps,
+                  total: formatBytes(s.totalBytesDown),
+                  points: [for (final p in recent) p.downKbps],
+                  color: YamabikoColors.green,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -463,9 +638,17 @@ class _SpeedMini extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppCard(
-      margin: EdgeInsets.zero,
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final rate = _fmtRate(kbps).split(' ');
+    final num = rate.first;
+    final unit = rate.length > 1 ? rate[1] : '';
+
+    return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+      decoration: BoxDecoration(
+        color: dark ? YamabikoColors.tileDark : YamabikoColors.tile,
+        borderRadius: BorderRadius.circular(18),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -473,13 +656,33 @@ class _SpeedMini extends StatelessWidget {
             label,
             style: TextStyle(
               fontSize: 12,
+              fontWeight: FontWeight.w500,
               color: YamabikoColors.muted(context),
             ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            _fmtRate(kbps),
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+          const SizedBox(height: 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                num,
+                style: const TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                unit,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: YamabikoColors.muted(context),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 2),
           Text(
@@ -489,9 +692,9 @@ class _SpeedMini extends StatelessWidget {
               color: YamabikoColors.muted(context),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           SizedBox(
-            height: 34,
+            height: 26,
             width: double.infinity,
             child: CustomPaint(painter: _SparkPainter(points, color)),
           ),

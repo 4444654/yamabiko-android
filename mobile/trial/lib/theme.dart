@@ -25,8 +25,8 @@ const List<YamabikoPalette> yamabikoPalettes = [
     'nozomi',
     'Nozomi',
     'のぞみ',
-    Color(0xFF1E4376),
-    Color(0xFFDCE6F2),
+    Color(0xFF007AFF),
+    Color(0xFFE0EEFF),
   ),
   YamabikoPalette(
     'yamabiko',
@@ -85,10 +85,10 @@ class YamabikoColors {
   static Color get green => _palette.accent;
   static Color get greenSoft => _palette.accentSoft;
 
-  static const Color field = Color(0xFFFAFAFA);
-  static const Color fieldDark = Color(0xFF121212);
+  static const Color field = Color(0xFFF2F2F7);
+  static const Color fieldDark = Color(0xFF0F0F12);
   static const Color card = Colors.white;
-  static const Color cardDark = Color(0xFF202020);
+  static const Color cardDark = Color(0xFF1C1C1E);
   static const Color orange = Color(0xFFE8A33D);
   static const Color orangeSoft = Color(0xFFFDEBD3);
   static const Color red = Color(0xFFE53935);
@@ -99,16 +99,16 @@ class YamabikoColors {
   /// 3.1:1 on the light field (fine for icons, too light for words), 5.0:1
   /// on the dark card; these two pass on both themes.
   static const Color mutedLight = Color(0xFF6C6C72);
-  static const Color mutedDark = Color(0xFFA0A0A8);
+  static const Color mutedDark = Color(0xFFB0B0B8);
 
   static Color muted(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark ? mutedDark : mutedLight;
-  static const Color tile = Color(0xFFEFEFEF);
-  static const Color tileDark = Color(0xFF2B2B2B);
+  static const Color tile = Color(0xFFECECF0);
+  static const Color tileDark = Color(0xFF2C2C2E);
 
   /// The grey 「已停止」 card of the status screen (light theme).
   static const Color stopped = Color(0xFF808080);
 }
 
 /// The app's own release, shown at the foot of the settings page.
-const String kAppVersion = '2.7.0';
+const String kAppVersion = '2.8.0';
