@@ -18,15 +18,27 @@ gomobile-bound Go core and adds two things the iOS trial does not have:
   runs the name desk, a userspace gVisor stack for the direct (mainland
   China) flows the system's adapter cannot keep out, and the tsubasa tunnel
   for the rest; the service is kept out of its own VPN (`addDisallowedApplication`).
-- Three pages (运行 / 节点 / 设置) in `lib/`: node list (radio, share-link
-  copy, parameter editor, swipe-to-delete) with an 导入节点 page and a
-  `tsubasa://` share-link parser (`lib/models.dart`), rule/global split,
-  loss-counter stats, rate chart, latency / channel / PMTU / counters, per-hop
-  tracks, theme (自动 / 浅色 / 深色 + six Shinkansen accent palettes), the
-  chnRoute rule book's date and size with 立即更新 (Loyalsoldier/geoip cn.txt,
-  4,139 IPv4 CIDRs, refreshed every 7 days; `mobile/chnroute.go`) and the
-  诊断日志 page. Screens, wording and layout follow the iOS client
+- Five pages (运行 / 流量 / 分流 / 节点 / 设置) in `lib/`: node list (radio,
+  share-link copy, parameter editor, swipe-to-delete) with an 导入节点 page
+  and a `tsubasa://` share-link parser (`lib/models.dart`), rule/global
+  split, loss-counter stats, rate chart, latency / channel / PMTU / counters,
+  per-hop tracks, theme (自动 / 浅色 / 深色 + six Shinkansen accent palettes),
+  the chnRoute rule book's date and size with 立即更新 (Loyalsoldier/geoip
+  cn.txt, 4,139 IPv4 CIDRs, refreshed every 7 days; `mobile/chnroute.go`) and
+  the 诊断日志 page. Screens, wording and layout follow the iOS client
   (Yamabiko 2.0.0): 运行 / 节点 / 设置, 添加节点 form, 导入节点 page.
+- The 分流 page (`lib/pages/split_page.dart`) is the Windows panel's 分流 on
+  a phone, a segment each: 域名 — the names desk's rules (`route.rules`:
+  suffix / domain / keyword → 直连 / 隧道 / 拦截 / a lane), 试查 a name
+  (`GET /names/try`) and the desk's recent decisions (`GET /names`); 通道 —
+  lanes ([lanes]: lane → node), a rule's own exit, moved while the tunnel
+  runs (`POST /switch?lane=`); 连接 — the live connections the ledger counts
+  (`GET /flows`: app, destination, direct or tunnel, bytes). With lanes the
+  config lists `nodes` and `active` instead of `exits` (a lane can only name
+  a node), so 端口跳跃 is off while they are set. A subscription URL
+  (节点 page → 订阅链接…, `lib/pages/subscription_page.dart`) fills the node
+  list from tsubasa:// links; fetching it again replaces what it gave last
+  time and keeps the nodes added by hand.
 
 `packages/yamabiko_core/android/` is the plugin's Android platform: a Kotlin
 MethodChannel bridge (`YamabikoCorePlugin.kt`) to the core, plus
