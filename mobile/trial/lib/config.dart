@@ -65,7 +65,12 @@ List<String> hopExitNames(NodeConfig node, {int spread = kHopSpread}) {
 /// packet (`route.split = "client"`, since Android cannot exclude networks
 /// from a VPN) and the core sends the direct ones out itself through a stack
 /// of its own; [SplitMode.global] tunnels everything.
-String buildConfig(NodeConfig node, {required SplitMode split, int? exitPort}) {
+String buildConfig(
+  NodeConfig node, {
+  required SplitMode split,
+  int? exitPort,
+  bool ipLookup = true,
+}) {
   final exits = exitPort != null
       ? <(String, String)>[(node.name, node.serverAt(exitPort))]
       : exitList(node);
@@ -123,7 +128,14 @@ String buildConfig(NodeConfig node, {required SplitMode split, int? exitPort}) {
     ..writeln('[route]')
     ..writeln('china-direct = ${split == SplitMode.rule}')
     ..writeln('split = "client"')
-    ..writeln('ipv6 = "block"');
+    ..writeln('ipv6 = "block"')
+    ..writeln('');
+
+  // The ledger: with lookup on, the core asks ip-api.com who owns the
+  // addresses it has no name for and the app shows that under them.
+  b
+    ..writeln('[traffic]')
+    ..writeln('lookup = $ipLookup');
 
   return b.toString();
 }

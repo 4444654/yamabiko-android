@@ -234,6 +234,32 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 			}
 			writeJSON(w, meter.Snapshot())
 		})
+		// /traffic/owners: GET lists the flows the ledger has no application
+		// for yet; POST takes the system's answer for them (a JSON array of
+		// {proto, local, remote, app}, app "" when it could not say).
+		mux.HandleFunc("/traffic/owners", func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method {
+			case http.MethodGet:
+				writeJSON(w, meter.Pending(64))
+			case http.MethodPost:
+				var in []struct {
+					Proto  string `json:"proto"`
+					Local  string `json:"local"`
+					Remote string `json:"remote"`
+					App    string `json:"app"`
+				}
+				if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in); err != nil {
+					http.Error(w, "bad json: "+err.Error(), http.StatusBadRequest)
+					return
+				}
+				for _, f := range in {
+					meter.Resolve(f.Proto, f.Local, f.Remote, f.App)
+				}
+				w.WriteHeader(http.StatusNoContent)
+			default:
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			}
+		})
 	}
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		if !requireGET(w, r) {

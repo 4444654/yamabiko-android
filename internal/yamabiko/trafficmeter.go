@@ -19,19 +19,67 @@ func hostOnly(addr string) string {
 	return addr
 }
 
+// flowOf says the protocol name the ledger uses for a dial network name.
+func flowOf(network, local, remote string) (proto, l, r string) {
+	switch network {
+	case "tcp", "tcp4", "tcp6":
+		proto = "tcp"
+	case "udp", "udp4", "udp6":
+		proto = "udp"
+	default:
+		return "", "", ""
+	}
+	return proto, local, remote
+}
+
 // meterConn counts one connection's bytes as they move: what is read came
-// down, what is written went up.
+// down, what is written went up. When it was dialled for a flow (the
+// application's own socket is known), the bytes also count towards that flow,
+// and the first bytes written are read for a TLS server name.
 type meterConn struct {
 	net.Conn
 	m     *traffic.Meter
 	host  string
 	route string
+
+	proto  string
+	local  string
+	remote string
+
+	sni  bool // read the first bytes for a TLS server name
+	buf  []byte
+	done bool
+}
+
+// firstBytes keeps the first bytes the application writes, up to the size a
+// ClientHello takes, and reads a server name out of them when they hold one.
+func (c *meterConn) firstBytes(p []byte) {
+	if c.done || len(c.buf) >= 2048 {
+		c.done = true
+		return
+	}
+	if room := 2048 - len(c.buf); len(p) > room {
+		c.buf = append(c.buf, p[:room]...)
+	} else {
+		c.buf = append(c.buf, p...)
+	}
+	name, ok := clientHelloSNI(c.buf)
+	switch {
+	case name != "":
+		c.m.LearnSNI(c.host, name)
+		c.done, c.buf = true, nil
+	case ok:
+		c.done, c.buf = true, nil
+	}
 }
 
 func (c *meterConn) Read(p []byte) (int, error) {
 	n, err := c.Conn.Read(p)
 	if n > 0 {
 		c.m.Add(c.host, c.route, 0, uint64(n))
+		if c.proto != "" {
+			c.m.AddFlow(c.proto, c.local, c.remote, c.route, 0, uint64(n))
+		}
 	}
 	return n, err
 }
@@ -40,6 +88,12 @@ func (c *meterConn) Write(p []byte) (int, error) {
 	n, err := c.Conn.Write(p)
 	if n > 0 {
 		c.m.Add(c.host, c.route, uint64(n), 0)
+		if c.proto != "" {
+			c.m.AddFlow(c.proto, c.local, c.remote, c.route, uint64(n), 0)
+		}
+		if c.sni {
+			c.firstBytes(p[:n])
+		}
 	}
 	return n, err
 }
@@ -52,11 +106,17 @@ type meterDialer struct {
 }
 
 func (d *meterDialer) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	return d.DialFlow(ctx, network, "", addr)
+}
+
+// DialFlow is DialContext for a flow whose application-side socket is known.
+func (d *meterDialer) DialFlow(ctx context.Context, network, local, addr string) (net.Conn, error) {
 	c, err := d.dialer.DialContext(ctx, network, addr)
 	if err != nil {
 		return nil, err
 	}
-	return &meterConn{Conn: c, m: d.m, host: hostOnly(addr), route: traffic.RouteDirect}, nil
+	proto, l, r := flowOf(network, local, addr)
+	return &meterConn{Conn: c, m: d.m, host: hostOnly(addr), route: traffic.RouteDirect, proto: proto, local: l, remote: r, sni: true}, nil
 }
 
 // ipv4Ends reads an IPv4 packet's source and destination addresses.

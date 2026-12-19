@@ -50,6 +50,7 @@ class AppState extends ChangeNotifier {
   SplitMode split = SplitMode.rule;
   String themeMode = 'auto'; // auto | light | dark
   String palette = 'yamabiko';
+  bool ipLookup = true; // name the network behind addresses without a DNS name
 
   // ---- rule book ----
   String chnrouteDate = '';
@@ -140,6 +141,7 @@ class AppState extends ChangeNotifier {
         : SplitMode.rule;
     themeMode = sp.getString('theme') ?? 'auto';
     palette = sp.getString('palette') ?? 'yamabiko';
+    ipLookup = sp.getBool('ipLookup') ?? true;
     await _loadRuleBook();
     _autoRefreshRuleBook();
     notifyListeners();
@@ -163,6 +165,7 @@ class AppState extends ChangeNotifier {
     await sp.setString('split', split == SplitMode.global ? 'global' : 'rule');
     await sp.setString('theme', themeMode);
     await sp.setString('palette', palette);
+    await sp.setBool('ipLookup', ipLookup);
   }
 
   Future<void> start() async {
@@ -180,7 +183,7 @@ class AppState extends ChangeNotifier {
     try {
       var up = false;
       for (var i = 0; i < tries; i++) {
-        final toml = buildConfig(node, split: split);
+        final toml = buildConfig(node, split: split, ipLookup: ipLookup);
         // A failed attempt may have left the system VPN up: the service
         // raises the tunnel itself, so the old adapter must be down first.
         try {
@@ -408,6 +411,13 @@ class AppState extends ChangeNotifier {
   void setPalette(String v) {
     if (palette == v) return;
     palette = v;
+    _persist();
+    notifyListeners();
+  }
+
+  void setIpLookup(bool v) {
+    if (ipLookup == v) return;
+    ipLookup = v;
     _persist();
     notifyListeners();
   }

@@ -1,20 +1,25 @@
 package dev.yamabiko.yamabiko_trial
 
+import android.annotation.TargetApi
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.ClosedByInterruptException
 import java.nio.channels.FileChannel
@@ -160,6 +165,8 @@ class YamabikoVpnService : VpnService() {
         val r = Thread({ readLoop(input, input.channel) }, "yamabiko-tun-read")
         reader = r
         r.start()
+        // Name the application behind the flows the core cannot name itself.
+        Thread({ ownerLoop() }, "yamabiko-owners").start()
         // The core can end by itself (the last path gone): take the VPN down
         // with it, so the phone is not left with a dead adapter.
         Thread({
@@ -183,6 +190,100 @@ class YamabikoVpnService : VpnService() {
                 }
             }
         }, "yamabiko-tun-watch").start()
+    }
+
+    /**
+     * Asks the system whose each unnamed flow is: the core lists the flows it
+     * has bytes for but no application, this asks
+     * ConnectivityManager.getConnectionOwnerUid (Android 10+) for every one of
+     * them and hands the application's name back to the core's ledger. The
+     * system answers only the active VPN's own queries, which this service is.
+     */
+    private fun ownerLoop() {
+        if (Build.VERSION.SDK_INT < 29) return
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val pm = packageManager
+        val names = HashMap<Int, String>()
+        while (running && !stopping) {
+            try {
+                Thread.sleep(1000)
+            } catch (_: InterruptedException) {
+                break
+            }
+            if (!running || stopping) break
+            val answer = try {
+                JSONObject(mobile.Mobile.tunnelControl("GET", "/traffic/owners", ""))
+            } catch (_: Throwable) {
+                continue
+            }
+            if (answer.optInt("status", 0) != 200) continue
+            val pending = try {
+                JSONArray(answer.optString("body", ""))
+            } catch (_: Throwable) {
+                continue
+            }
+            if (pending.length() == 0) continue
+            val out = JSONArray()
+            for (i in 0 until pending.length()) {
+                val f = pending.optJSONObject(i) ?: continue
+                val proto = f.optString("proto")
+                val local = f.optString("local")
+                val remote = f.optString("remote")
+                val uid = try {
+                    ownerUid(cm, proto, local, remote)
+                } catch (_: Throwable) {
+                    -1
+                }
+                var app = ""
+                if (uid >= 0) {
+                    app = names.getOrPut(uid) { appLabel(uid, pm) }
+                }
+                out.put(
+                    JSONObject()
+                        .put("proto", proto)
+                        .put("local", local)
+                        .put("remote", remote)
+                        .put("app", app),
+                )
+            }
+            try {
+                mobile.Mobile.tunnelControl("POST", "/traffic/owners", out.toString())
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    /** One question to the system: the UID that owns this connection, or -1. */
+    @TargetApi(Build.VERSION_CODES.Q)
+    private fun ownerUid(cm: ConnectivityManager, proto: String, local: String, remote: String): Int {
+        val l = hostPort(local)
+        val r = hostPort(remote)
+        return cm.getConnectionOwnerUid(
+            if (proto == "udp") 17 else 6,
+            InetSocketAddress(l.first, l.second),
+            InetSocketAddress(r.first, r.second),
+        )
+    }
+
+    private fun hostPort(s: String): Pair<String, Int> {
+        val i = s.lastIndexOf(':')
+        if (i <= 0) return Pair(s, 0)
+        val host = s.substring(0, i).trim('[', ']')
+        return Pair(host, s.substring(i + 1).toIntOrNull() ?: 0)
+    }
+
+    /** The name a person knows an application by; the package as a fallback. */
+    private fun appLabel(uid: Int, pm: PackageManager): String {
+        val pkg = try {
+            pm.getPackagesForUid(uid)?.firstOrNull()
+        } catch (_: Throwable) {
+            null
+        } ?: return ""
+        return try {
+            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+        } catch (_: Throwable) {
+            pkg
+        }
     }
 
     /** Reads the adapter for as long as the tunnel runs: each packet goes to the core. */

@@ -151,6 +151,31 @@ class _SettingsPageState extends State<SettingsPage> {
                         ],
                       ),
                     ),
+                    const _SectionLabel('流量'),
+                    AppCard(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: SwitchListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                          ),
+                          value: s.ipLookup,
+                          onChanged: s.setIpLookup,
+                          title: const Text(
+                            'IP 归属查询',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: const Text(
+                            '把没有域名的地址交给 ip-api.com 标注归属，离线时退回只显示 IP',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ),
+                    ),
                     const _SectionLabel('运行诊断'),
                     AppCard(
                       padding: const EdgeInsets.symmetric(vertical: 2),

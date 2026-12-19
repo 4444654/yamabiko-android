@@ -471,6 +471,10 @@ class TrafficHost {
   final int directUp;
   final int directDown;
   final bool cn;
+
+  /// Who the address belongs to ("Telegram Messenger Network · AS62014"),
+  /// for a host the ledger only knows by address.
+  final String label;
   const TrafficHost({
     required this.host,
     required this.up,
@@ -478,6 +482,7 @@ class TrafficHost {
     required this.directUp,
     required this.directDown,
     this.cn = false,
+    this.label = '',
   });
 
   int get total => up + down;
@@ -490,6 +495,35 @@ class TrafficHost {
     directUp: (j['direct_up'] as num?)?.toInt() ?? 0,
     directDown: (j['direct_down'] as num?)?.toInt() ?? 0,
     cn: j['cn'] == true,
+    label: (j['label'] as String?) ?? '',
+  );
+}
+
+/// One application's part of today's traffic, as the system named the owner
+/// of its flows.
+class TrafficApp {
+  final String app;
+  final int up;
+  final int down;
+  final int directUp;
+  final int directDown;
+  const TrafficApp({
+    required this.app,
+    required this.up,
+    required this.down,
+    this.directUp = 0,
+    this.directDown = 0,
+  });
+
+  int get total => up + down;
+  int get directTotal => directUp + directDown;
+
+  factory TrafficApp.fromJson(Map<String, dynamic> j) => TrafficApp(
+    app: (j['app'] as String?) ?? '',
+    up: (j['up'] as num?)?.toInt() ?? 0,
+    down: (j['down'] as num?)?.toInt() ?? 0,
+    directUp: (j['direct_up'] as num?)?.toInt() ?? 0,
+    directDown: (j['direct_down'] as num?)?.toInt() ?? 0,
   );
 }
 
@@ -529,6 +563,7 @@ class TrafficSnapshot {
   final int directDown;
   final List<TrafficHour> hours;
   final List<TrafficHost> hosts;
+  final List<TrafficApp> apps;
   final List<TrafficDay> days;
 
   const TrafficSnapshot({
@@ -539,6 +574,7 @@ class TrafficSnapshot {
     required this.directDown,
     this.hours = const [],
     this.hosts = const [],
+    this.apps = const [],
     this.days = const [],
   });
 
@@ -565,6 +601,7 @@ class TrafficSnapshot {
       directDown: (j['direct_down'] as num?)?.toInt() ?? 0,
       hours: _list(j['hours'], TrafficHour.fromJson),
       hosts: _list(j['hosts'], TrafficHost.fromJson),
+      apps: _list(j['apps'], TrafficApp.fromJson),
       days: _list(j['days'], TrafficDay.fromJson),
     );
   }

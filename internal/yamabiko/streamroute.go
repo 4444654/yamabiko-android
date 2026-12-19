@@ -118,7 +118,17 @@ func (r *streamRouter) available(udp bool, dst netip.Addr) bool {
 
 // DialContext opens a stream for a connection the engine terminated, or for
 // datagrams for a UDP flow it did.
-func (r *streamRouter) DialContext(_ context.Context, network, addr string) (net.Conn, error) {
+func (r *streamRouter) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	return r.dial(network, addr, "")
+}
+
+// DialFlow is DialContext for a flow whose application-side socket is known:
+// local is the application's own address, "ip:port".
+func (r *streamRouter) DialFlow(ctx context.Context, network, local, addr string) (net.Conn, error) {
+	return r.dial(network, addr, local)
+}
+
+func (r *streamRouter) dial(network, addr, local string) (net.Conn, error) {
 	b := r.opener.Load()
 	if b == nil {
 		return nil, errors.New("yamabiko: no streams for " + network)
@@ -145,7 +155,8 @@ func (r *streamRouter) DialContext(_ context.Context, network, addr string) (net
 		return nil, errors.New("yamabiko: no streams for " + network)
 	}
 	if r.meter != nil {
-		return &meterConn{Conn: c, m: r.meter, host: hostOnly(addr), route: traffic.RouteProxy}, nil
+		proto, l, rm := flowOf(network, local, addr)
+		return &meterConn{Conn: c, m: r.meter, host: hostOnly(addr), route: traffic.RouteProxy, proto: proto, local: l, remote: rm, sni: true}, nil
 	}
 	return c, nil
 }

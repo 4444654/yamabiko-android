@@ -16,8 +16,10 @@ const _sample = '''
   "hosts": [
     {"host": "chatgpt.com", "up": 150, "down": 1000, "direct_up": 0, "direct_down": 0},
     {"host": "dns.alidns.com", "up": 10, "down": 20, "direct_up": 10, "direct_down": 20, "cn": true},
-    {"host": "mirrors.aliyun.com", "up": 100, "down": 200, "direct_up": 0, "direct_down": 0, "cn": true}
+    {"host": "mirrors.aliyun.com", "up": 100, "down": 200, "direct_up": 0, "direct_down": 0, "cn": true},
+    {"host": "91.108.56.117", "up": 10, "down": 20, "direct_up": 0, "direct_down": 0, "label": "Telegram Messenger Network · AS62014"}
   ],
+  "apps": [{"app": "Telegram", "up": 10, "down": 20}],
   "days": [
     {"day": "2026-12-18", "up": 1, "down": 2, "direct_up": 1, "direct_down": 2},
     {"day": "2026-12-19", "up": 160, "down": 1020, "direct_up": 10, "direct_down": 20}
@@ -34,8 +36,14 @@ void main() {
     expect(t.proxyTotal, 1150);
     expect(t.hours.single.hour, 21);
     expect(t.hosts.first.host, 'chatgpt.com');
-    expect(t.hosts.last.cn, true);
+    expect(t.hosts.firstWhere((h) => h.host == 'dns.alidns.com').cn, true);
     expect(t.days.length, 2);
+    expect(
+      t.hosts.firstWhere((h) => h.host == '91.108.56.117').label,
+      'Telegram Messenger Network · AS62014',
+    );
+    expect(t.apps.single.app, 'Telegram');
+    expect(t.apps.single.total, 30);
   });
 
   test('a body that is not a ledger is refused', () {
@@ -63,6 +71,9 @@ void main() {
     // 1180 bytes → 1.2 KB
     expect(find.text('1.2 KB'), findsWidgets);
     expect(find.text('chatgpt.com'), findsWidgets);
+    expect(find.text('Telegram Messenger Network · AS62014'), findsWidgets);
+    expect(find.text('应用排行'), findsOneWidget);
+    expect(find.text('Telegram'), findsOneWidget);
 
     // 直连候选 tab: the CN host is listed, chatgpt.com is not.
     await tester.tap(find.text('直连候选'));

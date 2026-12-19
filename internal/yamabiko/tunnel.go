@@ -223,6 +223,9 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 		_ = meter.Load(trafficPath) // missing or damaged: start the day empty
 	}
 	meter.SetChina(directSet.Contains)
+	if doc.Bool("traffic.lookup", true) {
+		go trafficLookup(ctx, meter)
+	}
 
 	sys := newSystemDevice(dev, blockIPv6(doc))
 	sys.meter = meter
@@ -464,6 +467,9 @@ func (d *systemDevice) pump(ctx context.Context) {
 			if _, dst, ok := ipv4Ends(pkt); ok {
 				d.meter.Add(dst, traffic.RouteProxy, uint64(len(pkt)), 0)
 			}
+			if proto, local, remote, ok := traffic.PacketFlow(pkt, false); ok {
+				d.meter.AddFlow(proto, local, remote, traffic.RouteProxy, uint64(len(pkt)), 0)
+			}
 		}
 		select {
 		case d.fromApps <- append([]byte(nil), pkt...):
@@ -546,6 +552,9 @@ func (d *systemDevice) WritePacket(pkt []byte) error {
 	if d.meter != nil {
 		if src, _, ok := ipv4Ends(pkt); ok {
 			d.meter.Add(src, traffic.RouteProxy, 0, uint64(len(pkt)))
+		}
+		if proto, local, remote, ok := traffic.PacketFlow(pkt, true); ok {
+			d.meter.AddFlow(proto, local, remote, traffic.RouteProxy, 0, uint64(len(pkt)))
 		}
 	}
 	return d.toApps(pkt)

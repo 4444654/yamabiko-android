@@ -257,6 +257,18 @@ class _TrafficPageState extends State<TrafficPage> {
           ],
         ),
       ),
+      if (t.apps.isNotEmpty)
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SectionHeader('应用排行', trailing: '系统归属'),
+              const SizedBox(height: 6),
+              for (final a in t.apps)
+                _AppRow(app: a, share: t.total == 0 ? 0 : a.total / t.total),
+            ],
+          ),
+        ),
     ];
   }
 
@@ -533,6 +545,18 @@ class _HostRow extends StatelessWidget {
                     FeatureTag(direct ? '直连' : '代理', green: !direct),
                   ],
                 ),
+                if (host.label.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    host.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: YamabikoColors.greyText,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 5),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(2),
@@ -757,4 +781,83 @@ class _DayBarsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DayBarsPainter old) => old.days != days;
+}
+
+/// One application's line: name, share bar, bytes, share.
+class _AppRow extends StatelessWidget {
+  final TrafficApp app;
+  final double share;
+  const _AppRow({required this.app, required this.share});
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  app.app,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(2),
+                  child: Stack(
+                    children: [
+                      Container(
+                        height: 3,
+                        color: dark
+                            ? YamabikoColors.tileDark
+                            : YamabikoColors.tile,
+                      ),
+                      FractionallySizedBox(
+                        widthFactor: share.clamp(0.0, 1.0),
+                        child: Container(
+                          height: 3,
+                          color: YamabikoColors.green,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 64,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  formatBytes(app.total),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  '${(share * 100).toStringAsFixed(1)}%',
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: YamabikoColors.greyText,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
