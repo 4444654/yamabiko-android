@@ -841,10 +841,25 @@ class AppState extends ChangeNotifier {
 
   // ------------------------------------------------------------------ metrics
 
+  bool _foreground = true;
+
+  /// Told by the app's lifecycle when it leaves or returns to the screen.
+  /// The tunnel's foreground service keeps the process alive and the timer
+  /// running while the screen is off, so a backgrounded app polls ten times
+  /// less often: a 2-second timer all night is what kept the phone awake.
+  void setForeground(bool v) {
+    if (_foreground == v) return;
+    _foreground = v;
+    if (_polling) _startPolling();
+  }
+
   void _startPolling() {
     _stopPolling();
     _polling = true;
-    _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) => _poll());
+    _pollTimer = Timer.periodic(
+      _foreground ? const Duration(seconds: 2) : const Duration(seconds: 15),
+      (_) => _poll(),
+    );
     _poll(); // first sample immediately
   }
 

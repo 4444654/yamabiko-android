@@ -203,7 +203,8 @@ class YamabikoVpnService : VpnService() {
         Thread({
             while (running && !stopping) {
                 try {
-                    Thread.sleep(500)
+                    // 1.5 s: a half-second wake-up is battery for nothing.
+                    Thread.sleep(1500)
                 } catch (_: InterruptedException) {
                     break
                 }
@@ -238,7 +239,9 @@ class YamabikoVpnService : VpnService() {
         val names = HashMap<Int, String>()
         while (running && !stopping) {
             try {
-                Thread.sleep(1000)
+                // Every 2.5 s is enough to name the flows: asking every second
+                // kept the process awake the whole time the tunnel was up.
+                Thread.sleep(2500)
             } catch (_: InterruptedException) {
                 break
             }

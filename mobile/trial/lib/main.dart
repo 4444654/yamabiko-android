@@ -36,7 +36,7 @@ class YamabikoApp extends StatefulWidget {
   State<YamabikoApp> createState() => _YamabikoAppState();
 }
 
-class _YamabikoAppState extends State<YamabikoApp> {
+class _YamabikoAppState extends State<YamabikoApp> with WidgetsBindingObserver {
   late String _themeMode = AppState.instance.themeMode;
   late String _palette = AppState.instance.palette;
   ThemeData? _light;
@@ -45,13 +45,23 @@ class _YamabikoAppState extends State<YamabikoApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     AppState.instance.addListener(_onAppState);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     AppState.instance.removeListener(_onAppState);
     super.dispose();
+  }
+
+  // The screen going off (or the app leaving the screen) lets the polling
+  // timer rest between samples; the tunnel itself is a foreground service
+  // and does not depend on it.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    AppState.instance.setForeground(state == AppLifecycleState.resumed);
   }
 
   // Only a change of theme or palette rebuilds MaterialApp. AppState ticks
