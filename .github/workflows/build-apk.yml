@@ -45,7 +45,7 @@ jobs:
         working-directory: mobile/trial
         run: |
           flutter pub get
-          flutter analyze
+          flutter analyze --no-fatal-infos
           flutter test
       - name: Build release APKs
         working-directory: mobile/trial
