@@ -73,7 +73,8 @@ var knownKeys = map[string]bool{
 	"names.enabled": true, "names.auto": true, "names.domestic": true, "names.probe": true, "names.subnet": true,
 	"names.remember": true, "names.serve-stale": true,
 	"streams.tcp": true, "streams.udp": true,
-	"socks.allow": true, "socks.no-key": true, // and socks-keys.<device>, lanes.<lane>
+	"traffic.lookup": true,
+	"socks.allow":    true, "socks.no-key": true, // and socks-keys.<device>, lanes.<lane>
 	"gateway.enabled": true, "gateway.lan": true,
 }
 

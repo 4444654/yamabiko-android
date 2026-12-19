@@ -20,15 +20,15 @@ import (
 )
 
 const (
-	maxHosts  = 2048  // addresses remembered for the day
-	maxNames  = 4096  // address → name entries remembered
-	maxFlows  = 4096  // live flows remembered for app attribution
-	maxApps   = 200   // application names in the day's ledger
-	keepDays  = 7     // days kept besides today
+	maxHosts  = 2048 // addresses remembered for the day
+	maxNames  = 4096 // address → name entries remembered
+	maxFlows  = 4096 // live flows remembered for app attribution
+	maxApps   = 200  // application names in the day's ledger
+	keepDays  = 7    // days kept besides today
 	dayLayout = "2006-01-02"
 
-	flowAskFor = 2 * time.Second  // a flow without an answer is asked again no sooner
-	flowLive   = 3 * time.Minute  // a flow is asked about only this long after its last byte
+	flowAskFor = 2 * time.Second // a flow without an answer is asked again no sooner
+	flowLive   = 3 * time.Minute // a flow is asked about only this long after its last byte
 )
 
 // count is one bucket of traffic. DirectUp and DirectDown are the part of Up
@@ -148,9 +148,9 @@ type Meter struct {
 	labels  map[string]string     // address → who owns it ("Telegram Messenger Network · AS62014")
 	cn      func(netip.Addr) bool
 
-	tried map[string]bool    // addresses a whois lookup was already asked about
-	flows map[FlowID]*flow   // live flows, for app attribution
-	apps  map[string]*count  // today's bytes by application name
+	tried map[string]bool   // addresses a whois lookup was already asked about
+	flows map[FlowID]*flow  // live flows, for app attribution
+	apps  map[string]*count // today's bytes by application name
 }
 
 // New makes an empty meter, on the wall clock.

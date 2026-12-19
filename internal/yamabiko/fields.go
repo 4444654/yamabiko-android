@@ -95,9 +95,11 @@ type cfgFields struct {
 	// [gateway]: absent stays absent.
 	GatewayEnabled *bool    `json:"gateway_enabled,omitempty"`
 	GatewayLAN     []string `json:"gateway_lan,omitempty"`
-	SubURL         string   `json:"sub_url"`
-	SubUpdated     string   `json:"sub_updated"`
-	SubNodes       []string `json:"sub_nodes"`
+	// [traffic]: lookup on/off; absent stays absent (the default is on).
+	TrafficLookup *bool    `json:"traffic_lookup,omitempty"`
+	SubURL        string   `json:"sub_url"`
+	SubUpdated    string   `json:"sub_updated"`
+	SubNodes      []string `json:"sub_nodes"`
 }
 
 // fieldsFromDoc reads a parsed config into the structured field set.
@@ -171,6 +173,7 @@ func fieldsFromDoc(d *conf.Doc) cfgFields {
 		SocksNoKey:     strsField(d, "socks.no-key"),
 		GatewayEnabled: boolField(d, "gateway.enabled"),
 		GatewayLAN:     strsField(d, "gateway.lan"),
+		TrafficLookup:  boolField(d, "traffic.lookup"),
 		SubURL:         d.Str("subscription.url", ""),
 		SubUpdated:     d.Str("subscription.updated", ""),
 		SubNodes:       d.Strs("subscription.nodes"),
@@ -364,6 +367,9 @@ func composeTOML(f cfgFields, password string) string {
 		if f.GatewayLAN != nil {
 			fmt.Fprintf(&b, "lan = %s\n", arr(f.GatewayLAN))
 		}
+	}
+	if f.TrafficLookup != nil {
+		fmt.Fprintf(&b, "\n[traffic]\nlookup = %v\n", *f.TrafficLookup)
 	}
 	if len(f.Lanes) > 0 {
 		b.WriteString("\n[lanes]\n")

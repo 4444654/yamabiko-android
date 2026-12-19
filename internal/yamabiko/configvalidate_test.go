@@ -33,6 +33,8 @@ tun-addr = "10.9.0.2/24"
 		"names off, nobody to ask":        "[names]\nenabled = false\ndomestic = []\nprobe = []\n",
 		"no probes, nobody to probe":      "[names]\nauto = false\nprobe = []\n",
 		"a subnet given with host bits":   "[names]\nsubnet = \"101.80.7.9/24\"\n",
+		"traffic lookup on":               "[traffic]\nlookup = true\n",
+		"traffic lookup off":              "[traffic]\nlookup = false\n",
 	} {
 		if err := validateYamabikoDoc(mustDoc(t, base+extra)); err != nil {
 			t.Fatalf("%s should validate: %v", name, err)
@@ -43,6 +45,7 @@ tun-addr = "10.9.0.2/24"
 		cfg  string
 	}{
 		{"bad transport", base + `transport = "bogus"` + "\n"},
+		{"bad traffic lookup", base + "\n[traffic]\nlookup = sometimes\n"},
 		{"bad window", base + `window = "560-340"` + "\n"},
 		{"bad route rule", base + `
 [route]
@@ -271,4 +274,42 @@ func TestControlFieldsRejectsUnknownJSONField(t *testing.T) {
 
 func postText(url, body string) (*http.Response, error) {
 	return http.Post(url, "text/plain", strings.NewReader(body))
+}
+
+// TestAndroidTunnelConfigValidates checks the configuration the Android app
+// writes (lib/config.dart buildConfig) passes validation, [traffic] lookup
+// included.
+func TestAndroidTunnelConfigValidates(t *testing.T) {
+	t.Setenv("TSUBASA_PASSWORD", "")
+	cfg := `
+password = "pw"
+verbose = true
+exits = ["NL-Example=203.0.113.45:15300"]
+transport = "udp"
+tun-addr = "10.9.0.2/24"
+paths = 4
+keepalive = "15s"
+reorder = true
+[fec]
+enabled = true
+gen = 16
+min = 1
+target = 0.001
+harq = true
+[obfs]
+enabled = true
+prefix = "none"
+[streams]
+tcp = true
+udp = false
+[route]
+china-direct = true
+split = "client"
+ipv6 = "block"
+[traffic]
+lookup = true
+`
+	if err := validateYamabikoDoc(mustDoc(t, cfg)); err != nil {
+		t.Fatalf("android tunnel config: %v", err)
+	}
 }
