@@ -436,3 +436,148 @@ class MetricTotals {
 
   static int _since(int cur, int prev) => cur >= prev ? cur - prev : cur;
 }
+
+/// ---- The day's traffic ledger: control plane GET /traffic. ----
+
+class TrafficHour {
+  final int hour;
+  final int up;
+  final int down;
+  final int directUp;
+  final int directDown;
+  const TrafficHour({
+    required this.hour,
+    required this.up,
+    required this.down,
+    required this.directUp,
+    required this.directDown,
+  });
+
+  int get total => up + down;
+
+  factory TrafficHour.fromJson(Map<String, dynamic> j) => TrafficHour(
+    hour: (j['hour'] as num?)?.toInt() ?? 0,
+    up: (j['up'] as num?)?.toInt() ?? 0,
+    down: (j['down'] as num?)?.toInt() ?? 0,
+    directUp: (j['direct_up'] as num?)?.toInt() ?? 0,
+    directDown: (j['direct_down'] as num?)?.toInt() ?? 0,
+  );
+}
+
+class TrafficHost {
+  final String host;
+  final int up;
+  final int down;
+  final int directUp;
+  final int directDown;
+  final bool cn;
+  const TrafficHost({
+    required this.host,
+    required this.up,
+    required this.down,
+    required this.directUp,
+    required this.directDown,
+    this.cn = false,
+  });
+
+  int get total => up + down;
+  int get directTotal => directUp + directDown;
+
+  factory TrafficHost.fromJson(Map<String, dynamic> j) => TrafficHost(
+    host: (j['host'] as String?) ?? '',
+    up: (j['up'] as num?)?.toInt() ?? 0,
+    down: (j['down'] as num?)?.toInt() ?? 0,
+    directUp: (j['direct_up'] as num?)?.toInt() ?? 0,
+    directDown: (j['direct_down'] as num?)?.toInt() ?? 0,
+    cn: j['cn'] == true,
+  );
+}
+
+class TrafficDay {
+  final String day;
+  final int up;
+  final int down;
+  final int directUp;
+  final int directDown;
+  const TrafficDay({
+    required this.day,
+    required this.up,
+    required this.down,
+    required this.directUp,
+    required this.directDown,
+  });
+
+  int get total => up + down;
+  int get directTotal => directUp + directDown;
+
+  factory TrafficDay.fromJson(Map<String, dynamic> j) => TrafficDay(
+    day: (j['day'] as String?) ?? '',
+    up: (j['up'] as num?)?.toInt() ?? 0,
+    down: (j['down'] as num?)?.toInt() ?? 0,
+    directUp: (j['direct_up'] as num?)?.toInt() ?? 0,
+    directDown: (j['direct_down'] as num?)?.toInt() ?? 0,
+  );
+}
+
+/// The ledger the tunnel keeps for the day: totals, the 24 hours, every
+/// destination, and the last days.
+class TrafficSnapshot {
+  final String day;
+  final int up;
+  final int down;
+  final int directUp;
+  final int directDown;
+  final List<TrafficHour> hours;
+  final List<TrafficHost> hosts;
+  final List<TrafficDay> days;
+
+  const TrafficSnapshot({
+    required this.day,
+    required this.up,
+    required this.down,
+    required this.directUp,
+    required this.directDown,
+    this.hours = const [],
+    this.hosts = const [],
+    this.days = const [],
+  });
+
+  int get total => up + down;
+  int get directTotal => directUp + directDown;
+  int get proxyTotal => total - directTotal;
+
+  static List<T> _list<T>(dynamic raw, T Function(Map<String, dynamic>) f) {
+    final out = <T>[];
+    if (raw is List) {
+      for (final e in raw) {
+        if (e is Map<String, dynamic>) out.add(f(e));
+      }
+    }
+    return out;
+  }
+
+  factory TrafficSnapshot.fromJson(Map<String, dynamic> j) {
+    return TrafficSnapshot(
+      day: (j['day'] as String?) ?? '',
+      up: (j['up'] as num?)?.toInt() ?? 0,
+      down: (j['down'] as num?)?.toInt() ?? 0,
+      directUp: (j['direct_up'] as num?)?.toInt() ?? 0,
+      directDown: (j['direct_down'] as num?)?.toInt() ?? 0,
+      hours: _list(j['hours'], TrafficHour.fromJson),
+      hosts: _list(j['hosts'], TrafficHost.fromJson),
+      days: _list(j['days'], TrafficDay.fromJson),
+    );
+  }
+
+  /// Parses /traffic's body; null when it is not a ledger.
+  static TrafficSnapshot? tryDecode(String body) {
+    try {
+      final j = jsonDecode(body);
+      if (j is! Map<String, dynamic>) return null;
+      if (!j.containsKey('hours') && !j.containsKey('hosts')) return null;
+      return TrafficSnapshot.fromJson(j);
+    } catch (_) {
+      return null;
+    }
+  }
+}

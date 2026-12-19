@@ -26,6 +26,7 @@ import (
 	"github.com/AFK-in-RL/yamabiko/internal/chnroute"
 	"github.com/AFK-in-RL/yamabiko/internal/names"
 	"github.com/AFK-in-RL/yamabiko/internal/netstack"
+	"github.com/AFK-in-RL/yamabiko/internal/traffic"
 )
 
 // The adapter mode where the adapter is the system's.
@@ -214,11 +215,21 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 		return err
 	}
 
+	// The day's ledger: bytes by host and hour, tunnel or direct.
+	meter := traffic.New()
+	trafficPath := ""
+	if opt.StateDir != "" {
+		trafficPath = filepath.Join(opt.StateDir, "traffic.json")
+		_ = meter.Load(trafficPath) // missing or damaged: start the day empty
+	}
+	meter.SetChina(directSet.Contains)
+
 	sys := newSystemDevice(dev, blockIPv6(doc))
+	sys.meter = meter
 	toApps := sys.toApps
 
 	// Direct connections end in a stack here and are opened again outside.
-	outside, err := netstack.New(uint32(mtu), &net.Dialer{Timeout: 15 * time.Second}, toApps)
+	outside, err := netstack.New(uint32(mtu), &meterDialer{dialer: &net.Dialer{Timeout: 15 * time.Second}, m: meter}, toApps)
 	if err != nil {
 		return fmt.Errorf("direct engine: %v", err)
 	}
@@ -270,6 +281,7 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 		if err != nil {
 			return fmt.Errorf("names: %v", err)
 		}
+		desk.SetNameObserver(func(name string, addrs []netip.Addr) { meter.Learn(name, addrs) })
 		var cache *namesCache
 		if opt.StateDir != "" {
 			cache = openNamesCache(desk, nc, direct, filepath.Join(opt.StateDir, "names.cache"), filepath.Join(opt.StateDir, "names.key"))
@@ -281,6 +293,7 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 
 	// TCP for the tunnel as streams, as with an adapter of yamabiko's own.
 	streams := newStreamRouter(nil, doc.Bool("streams.tcp", true), doc.Bool("streams.udp", false))
+	streams.meter = meter
 	streamEngine, err := netstack.New(uint32(mtu), streams, toApps)
 	if err != nil {
 		return fmt.Errorf("stream engine: %v", err)
@@ -360,8 +373,25 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	}
 	log.Printf("yamabiko: the system's adapter: %s/%d mtu %d, %d networks to keep outside (route.split = %q), resolvers %v",
 		settings.Address, settings.Prefix, settings.MTU, len(settings.Outside), split, settings.DNS)
+	// The ledger is written every 30 seconds, and once at the end, so a
+	// restart on the same day picks the day up where it was.
+	if trafficPath != "" {
+		go func() {
+			t := time.NewTicker(30 * time.Second)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					_ = meter.Save(trafficPath)
+					return
+				case <-t.C:
+					_ = meter.Save(trafficPath)
+				}
+			}
+		}()
+	}
 	if ready != nil {
-		ready(settings, &Tunnel{control: newControl(live, live.names, "", nil, outside, desk, stop)})
+		ready(settings, &Tunnel{control: newControl(live, live.names, "", nil, outside, desk, stop, meter)})
 	}
 
 	select {
@@ -383,6 +413,7 @@ type systemDevice struct {
 	routers relay.Routers
 	refuse6 bool
 	v6      v6Refuser
+	meter   *traffic.Meter
 
 	fromApps chan []byte // read from the adapter, for the tunnel
 	inside   chan []byte // sent from a stack of this program's, for the tunnel
@@ -428,6 +459,11 @@ func (d *systemDevice) pump(ctx context.Context) {
 		}
 		if !d.routers.RouteOutbound(pkt) {
 			continue
+		}
+		if d.meter != nil {
+			if _, dst, ok := ipv4Ends(pkt); ok {
+				d.meter.Add(dst, traffic.RouteProxy, uint64(len(pkt)), 0)
+			}
 		}
 		select {
 		case d.fromApps <- append([]byte(nil), pkt...):
@@ -506,6 +542,11 @@ func (d *systemDevice) WritePacket(pkt []byte) error {
 	}
 	if !d.routers.RouteInbound(pkt) {
 		return nil
+	}
+	if d.meter != nil {
+		if src, _, ok := ipv4Ends(pkt); ok {
+			d.meter.Add(src, traffic.RouteProxy, 0, uint64(len(pkt)))
+		}
 	}
 	return d.toApps(pkt)
 }

@@ -1,0 +1,89 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yamabiko_trial/app_state.dart';
+import 'package:yamabiko_trial/models.dart';
+import 'package:yamabiko_trial/pages/traffic_page.dart';
+
+const _sample = '''
+{
+  "day": "2026-12-19",
+  "up": 160,
+  "down": 1020,
+  "direct_up": 10,
+  "direct_down": 20,
+  "hours": [{"hour": 21, "up": 160, "down": 1020, "direct_up": 10, "direct_down": 20}],
+  "hosts": [
+    {"host": "chatgpt.com", "up": 150, "down": 1000, "direct_up": 0, "direct_down": 0},
+    {"host": "dns.alidns.com", "up": 10, "down": 20, "direct_up": 10, "direct_down": 20, "cn": true},
+    {"host": "mirrors.aliyun.com", "up": 100, "down": 200, "direct_up": 0, "direct_down": 0, "cn": true}
+  ],
+  "days": [
+    {"day": "2026-12-18", "up": 1, "down": 2, "direct_up": 1, "direct_down": 2},
+    {"day": "2026-12-19", "up": 160, "down": 1020, "direct_up": 10, "direct_down": 20}
+  ]
+}
+''';
+
+void main() {
+  test('traffic snapshot decodes the control plane ledger', () {
+    final t = TrafficSnapshot.tryDecode(_sample)!;
+    expect(t.day, '2026-12-19');
+    expect(t.total, 1180);
+    expect(t.directTotal, 30);
+    expect(t.proxyTotal, 1150);
+    expect(t.hours.single.hour, 21);
+    expect(t.hosts.first.host, 'chatgpt.com');
+    expect(t.hosts.last.cn, true);
+    expect(t.days.length, 2);
+  });
+
+  test('a body that is not a ledger is refused', () {
+    expect(TrafficSnapshot.tryDecode('{"error":"nope"}'), isNull);
+    expect(TrafficSnapshot.tryDecode('not json'), isNull);
+  });
+
+  testWidgets('traffic page shows totals, hours and the candidates', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    AppState.instance.traffic = TrafficSnapshot.tryDecode(_sample);
+    await tester.binding.setSurfaceSize(const Size(1080, 2600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.light),
+        home: const TrafficPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('流量'), findsOneWidget); // the page title
+    expect(find.text('今日流量'), findsOneWidget);
+    // 1180 bytes → 1.2 KB
+    expect(find.text('1.2 KB'), findsWidgets);
+    expect(find.text('chatgpt.com'), findsWidgets);
+
+    // 直连候选 tab: the CN host is listed, chatgpt.com is not.
+    await tester.tap(find.text('直连候选'));
+    await tester.pumpAndSettle();
+    expect(find.text('mirrors.aliyun.com'), findsOneWidget);
+    expect(find.text('dns.alidns.com'), findsNothing);
+    expect(find.text('加入推荐'), findsWidgets);
+
+    // 节省量追踪 tab.
+    await tester.tap(find.text('节省量追踪'));
+    await tester.pumpAndSettle();
+    expect(find.text('直连节省（近 7 天）'), findsOneWidget);
+  });
+
+  testWidgets('traffic page without a ledger says so', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    AppState.instance.traffic = null;
+    await tester.binding.setSurfaceSize(const Size(1080, 2000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MaterialApp(home: TrafficPage()));
+    await tester.pumpAndSettle();
+    expect(find.text('还没有流量数据'), findsOneWidget);
+  });
+}

@@ -12,6 +12,7 @@ import 'glass.dart';
 import 'pages/nodes_page.dart';
 import 'pages/run_page.dart';
 import 'pages/settings_page.dart';
+import 'pages/traffic_page.dart';
 import 'theme.dart';
 
 Future<void> main() async {
@@ -82,9 +83,8 @@ ThemeData _theme(Brightness b) {
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
   );
   // Tabular figures: every number in the app lines up column-wise.
-  TextStyle? tnum(TextStyle? s) => s?.copyWith(
-    fontFeatures: const [ui.FontFeature.tabularFigures()],
-  );
+  TextStyle? tnum(TextStyle? s) =>
+      s?.copyWith(fontFeatures: const [ui.FontFeature.tabularFigures()]);
   final t = base.textTheme;
   return base.copyWith(
     textTheme: t.copyWith(
@@ -124,7 +124,12 @@ class _MainShellState extends State<MainShell> {
       body: GlassBackdrop(
         child: IndexedStack(
           index: _index,
-          children: const [RunPage(), NodesPage(), SettingsPage()],
+          children: const [
+            RunPage(),
+            TrafficPage(),
+            NodesPage(),
+            SettingsPage(),
+          ],
         ),
       ),
       bottomNavigationBar: ClipRect(
@@ -157,6 +162,11 @@ class _MainShellState extends State<MainShell> {
                   icon: Icon(Icons.speed_outlined),
                   selectedIcon: Icon(Icons.speed),
                   label: '运行',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.insights_outlined),
+                  selectedIcon: Icon(Icons.insights),
+                  label: '流量',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.hub_outlined),

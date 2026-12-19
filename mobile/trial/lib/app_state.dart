@@ -69,6 +69,8 @@ class AppState extends ChangeNotifier {
   // ---- metrics ----
   StatsSnapshot? stats;
   List<PathStat> paths = const []; // multi-path session paths (control /status)
+  TrafficSnapshot? traffic; // the day's ledger (control /traffic)
+  int _trafficTick = 0;
   double downKbps = 0;
   double upKbps = 0;
   final List<SpeedPoint> speedHistory = [];
@@ -594,6 +596,12 @@ class AppState extends ChangeNotifier {
       }
     } catch (_) {}
 
+    // The day's ledger (hosts, hours, direct vs proxy) every fourth poll.
+    _trafficTick++;
+    if (traffic == null || _trafficTick % 4 == 0) {
+      await _pollTraffic();
+    }
+
     if (s == null) {
       notifyListeners();
       return;
@@ -640,6 +648,18 @@ class AppState extends ChangeNotifier {
       (e) => now.difference(e.at) > const Duration(seconds: 61),
     );
     notifyListeners();
+  }
+
+  Future<void> _pollTraffic() async {
+    try {
+      final raw = await YamabikoCore.tunnelControl('GET', '/traffic', '');
+      if (raw.isEmpty) return;
+      final w = jsonDecode(raw);
+      if (w is Map && w['status'] == 200) {
+        final snap = TrafficSnapshot.tryDecode((w['body'] as String?) ?? '');
+        if (snap != null) traffic = snap;
+      }
+    } catch (_) {}
   }
 
   void _resetMetrics() {

@@ -33,6 +33,7 @@ import (
 	"github.com/AFK-in-RL/yamabiko/internal/procmatch"
 	"github.com/AFK-in-RL/yamabiko/internal/qr"
 	"github.com/AFK-in-RL/yamabiko/internal/subscribe"
+	"github.com/AFK-in-RL/yamabiko/internal/traffic"
 )
 
 // nodeStat is one node's probe result (GET /nodes).
@@ -131,7 +132,7 @@ func runControl(addr string, cli relay.Transport, exits []string, cfgPath string
 		return nil, err
 	}
 	srv := &http.Server{
-		Handler:           newControl(cli, exits, cfgPath, engine, ns, desk, quit),
+		Handler:           newControl(cli, exits, cfgPath, engine, ns, desk, quit, nil),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      20 * time.Second, // subscription fetch is bounded to 15s
@@ -154,7 +155,7 @@ func runControl(addr string, cli relay.Transport, exits []string, cfgPath string
 // requests. A run with no address to listen on -- inside a phone's VPN
 // service, where another application could reach a local port -- asks it
 // directly (Tunnel.Control).
-func newControl(cli relay.Transport, exits []string, cfgPath string, engine *appengine.Engine, ns *netstack.Engine, desk *names.Desk, quit func()) http.Handler {
+func newControl(cli relay.Transport, exits []string, cfgPath string, engine *appengine.Engine, ns *netstack.Engine, desk *names.Desk, quit func(), meter *traffic.Meter) http.Handler {
 	var configMu sync.Mutex // serializes config read-modify-write operations
 	status := func() map[string]any {
 		i := cli.ActiveServer()
@@ -226,6 +227,14 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 		_ = enc.Encode(v)
 	}
 	mux := http.NewServeMux()
+	if meter != nil {
+		mux.HandleFunc("/traffic", func(w http.ResponseWriter, r *http.Request) {
+			if !requireGET(w, r) {
+				return
+			}
+			writeJSON(w, meter.Snapshot())
+		})
+	}
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		if !requireGET(w, r) {
 			return

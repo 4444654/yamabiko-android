@@ -195,6 +195,17 @@ type Desk struct {
 
 	workers chan struct{}
 	seq     atomic.Uint32
+
+	onName func(name string, addrs []netip.Addr) // hears every name answered, with its addresses
+}
+
+// SetNameObserver registers f to hear every name the desk answers, with the
+// addresses in the answer. It is how the traffic ledger learns which name an
+// address belongs to.
+func (d *Desk) SetNameObserver(f func(name string, addrs []netip.Addr)) {
+	d.mu.Lock()
+	d.onName = f
+	d.mu.Unlock()
 }
 
 // New makes a desk. It changes nothing until packets are put through it.
@@ -803,6 +814,13 @@ func typeName(t uint16) string {
 // noteLocked keeps what became of a name, for Recent. Only address questions
 // are kept, and a name nothing decided is kept only when a route came of it.
 func (d *Desk) noteLocked(now time.Time, q question, dec Decision, addrs []addrTTL, changes []change) {
+	if d.onName != nil && q.Name != "" && len(addrs) > 0 {
+		ips := make([]netip.Addr, 0, len(addrs))
+		for _, a := range addrs {
+			ips = append(ips, a.Addr)
+		}
+		d.onName(q.Name, ips)
+	}
 	for _, c := range changes {
 		switch c.Route {
 		case routeTunnel:
