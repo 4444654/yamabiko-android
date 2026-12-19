@@ -99,7 +99,7 @@ func runSocksMode(parent context.Context, doc *conf.Doc, cfg relay.Config, addrs
 	if err != nil {
 		return err
 	}
-	mtu := uint32(doc.Int("tun-mtu", 1380))
+	mtu := uint32(tunMTU(doc))
 
 	q := make(chan []byte, 512)
 	ns, err := netstack.NewOriginator(mtu, localPfx.Addr(), resolver, func(p []byte) error {
@@ -221,6 +221,7 @@ func runSocksMode(parent context.Context, doc *conf.Doc, cfg relay.Config, addrs
 	}
 	select {
 	case <-ctx.Done():
+		waitWires(client)
 		return nil
 	case err := <-socksDone:
 		if err == nil {

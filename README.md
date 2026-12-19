@@ -116,21 +116,47 @@ from `gui/`; see [gui/README.md](gui/README.md).
   server), or `proxy` (tunnelled; the default).
 - **Routing by name**, decided at the DNS question; see the next section.
 - **Lanes: a rule's own exit.** `[lanes]` names choices of exit, each set to
-  one of the nodes (`work = "Osaka-UDP"`), and a rule that ends in a lane's
+  one of the nodes (`work = "Backup-UDP"`), and a rule that ends in a lane's
   name sends what it rules through the tunnel by that node, while everything
   else goes by the node in use. Each lane's node has a session of its own,
   with its own loss measurement, error correction and paths; see *Lanes*.
+- **A node behind relays, with the session still its own.** A node's link
+  may name a chain of relays (`tsubasa-middle`) in place of the server:
+  `tsubasa://own-password@relay.example:15300?via=chain-password#Home`. The
+  address is the chain's first relay and `via` the chain's password; the
+  session is with the server at the chain's end, under the node's own
+  password, which no relay has. The relays carry bytes they cannot read, the
+  server knows the client by its own password, and TCP goes as streams end
+  to end, where through relays alone it would go as packets. Each hop
+  repairs its own loss and has its own look; what the link says of the wire
+  (`obfs`, `look`, `transport`) is the hop's to the first relay. The server
+  takes the chain's last hop at its `-carry-listen`. The adapter's MTU is
+  then 1343 at the default `mtu`, less with a smaller one, unless `tun-mtu`
+  is set. Over real paths, through a relay 160 ms round trip from both
+  ends, a download ran at 45 Mbit/s this way and at 27 with the session cut
+  at the relay.
 - **A choice of what carries the tunnel.** `transport = udp | tcp | auto |
   faketcp | faketcp-auto`: `tcp` is a TLS stream for networks that carry no
-  UDP; `faketcp` (Linux) gives the packets TCP headers, for networks that
-  treat UDP worse than TCP. `paths = 4` uses four routes to the server at
-  once.
+  UDP; `faketcp` (Linux; Windows with WinDivert, see
+  `deploy/yamabiko-windows.md`) gives the packets TCP headers, for networks
+  that treat UDP worse than TCP. `paths = 4` uses four routes to the server at
+  once. Where the server listens on a range of ports, yamabiko looks for the
+  routes that lose least, each way, by itself: nothing to set here.
+- **A choice of how the tunnel looks.** `[obfs]` leaves no fixed bytes in any
+  packet. `look = "quic"` with `look-name = "a.site.example"`, in its place
+  and over UDP, opens each session as a browser's HTTP/3 handshake to that
+  site and gives every packet the form of a QUIC packet; the server, run
+  with `-look quic -look-site a.site.example:443`, is that site to anyone
+  who probes it. In a `tsubasa://` link: `look=quic&sni=a.site.example`.
+  tsubasa's *How it works* says what the look does and does not imitate.
 - **TCP as streams.** Where the server runs with `-streams`, a TCP connection
   ends in yamabiko and the server opens it again, so that one layer
   retransmits instead of two; in a controlled test at 7.5 % loss each way
   that took a download from about 10 to about 32 Mbit/s (tsubasa's *How it
   works* has the measurements). `streams.tcp = false` keeps TCP in packets.
-  UDP stays in packets, where error correction protects it.
+  UDP stays in packets, where error correction protects it. `max-rate =
+  "30M"` gives the line's upload speed, which streams then never go above;
+  the server's `-max-rate` does the same for downloads.
 - **A local control address.** `control` serves `/status`, `/switch`,
   `/config`, `/connections`, `/nodes`, `/subscription`, `/logs` and `/quit`
   over HTTP, to programs on this machine only: a request from another address,
@@ -198,8 +224,8 @@ say otherwise.
 
 ```toml
 [lanes]
-work  = "Osaka-UDP"
-media = "Tokyo-TCP"
+work  = "Backup-UDP"
+media = "Main-TCP"
 
 [route]
 rules = ["suffix,example.org,work", "list,media.txt,media", "cidr,203.0.113.0/24,work"]
@@ -335,9 +361,7 @@ on that lane left by the new one.
   every route and the interface gone on exit, the routes a killed run left
   taken out by the next. Not run there: TCP through the adapter (with both
   ends on one machine it would loop), and anything by hand. There is no
-  gateway and no routing by application. The macOS archives of
-  1.0.0-rc.2.5 were added after its tag, from the commit that has the
-  adapter; `go install` of that tag builds the proxy mode alone on a Mac.
+  gateway and no routing by application.
 - **iOS is a preview; Android is not there.** `mobile/vpn` is yamabiko as
   the system's VPN service on iOS: the adapter mode over an adapter the
   system owns. Its core is tested on a desktop and the build compiles the

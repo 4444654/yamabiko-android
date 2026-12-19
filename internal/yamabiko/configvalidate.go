@@ -51,6 +51,9 @@ func validateYamabikoDoc(d *conf.Doc) error {
 	if err != nil {
 		return fmt.Errorf("policy: %w", err)
 	}
+	if _, err := relay.ParseRate(d.Str("max-rate", "")); err != nil {
+		return fmt.Errorf("max-rate: %w", err)
+	}
 	mtu, err := docInt(d, "mtu", 1452)
 	if err != nil {
 		return err
@@ -69,7 +72,7 @@ func validateYamabikoDoc(d *conf.Doc) error {
 	if err := validateMTURange("tun-mtu", tunMTU); err != nil {
 		return err
 	}
-	for _, key := range []string{"keepalive", "report", "autotune"} {
+	for _, key := range []string{"keepalive", "report", "autotune", "hop"} {
 		v, err := docDuration(d, key)
 		if err != nil {
 			return err
@@ -93,7 +96,7 @@ func validateYamabikoDoc(d *conf.Doc) error {
 	if err != nil {
 		return err
 	}
-	fecMin, err := docInt(d, "fec.min", 1)
+	fecMin, err := docInt(d, "fec.min", 0)
 	if err != nil {
 		return err
 	}
@@ -107,7 +110,23 @@ func validateYamabikoDoc(d *conf.Doc) error {
 		FEC: relay.FECConfig{Enabled: d.Bool("fec.enabled", false), MaxGen: fecGen, MinRedundancy: fecMin, ResidualTarget: fecTarget, HARQ: d.Bool("fec.harq", true)},
 		CC:  d.Bool("cc.enabled", false), CCCompete: d.Bool("cc.compete", false),
 		Obfs: d.Bool("obfs.enabled", false), ObfsPrefix: d.Str("obfs.prefix", "none"),
+		Look: configLook(d), LookName: configLookName(d),
 		Transport: relayTransportForYamabiko(tp),
+	}
+	if cfg.Look != "" && cfg.LookName == "" {
+		return fmt.Errorf("look = %q needs look-name, the server name to ask for", cfg.Look)
+	}
+	// A look is the browser's way of opening a connection over the transport in
+	// use: QUIC over UDP, TLS over TCP. With transport = "auto" it is named for
+	// the UDP attempt, and the TCP fallback takes the TLS one.
+	if want := lookFor(tp); cfg.Look != "" && cfg.Look != want {
+		if want == "" {
+			return fmt.Errorf("look = %q: transport = %q has no look", cfg.Look, tp)
+		}
+		return fmt.Errorf("look = %q is not the look of transport = %q, which is %q", cfg.Look, tp, want)
+	}
+	if cfg.Look != "" && strings.TrimSpace(d.Str("tcp-sni", "")) != "" {
+		return fmt.Errorf("tcp-sni wraps the stream in a TLS of its own; with a look, the name to ask for goes in look-name alone")
 	}
 	if err := cfg.Validate(); err != nil {
 		return err
@@ -389,4 +408,18 @@ func validateMTURange(key string, mtu int) error {
 		return fmt.Errorf("%s %d out of range 1..%d", key, mtu, maxYamabikoMTU)
 	}
 	return nil
+}
+
+// lookFor is the look a transport takes: "quic" where a session opens over UDP,
+// "tls" where it opens over TCP or under TCP headers. A transport that begins
+// over UDP and may change is named for UDP, and takes the TLS look when it
+// changes.
+func lookFor(tp string) string {
+	switch tp {
+	case yamabikoTransportUDP, yamabikoTransportAutoTCP, yamabikoTransportFakeTCPAuto:
+		return "quic"
+	case yamabikoTransportTCP, yamabikoTransportFakeTCP:
+		return "tls"
+	}
+	return ""
 }

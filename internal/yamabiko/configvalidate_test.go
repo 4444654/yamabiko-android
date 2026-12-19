@@ -27,6 +27,12 @@ tun-addr = "10.9.0.2/24"
 	if err := validateYamabikoDoc(mustDoc(t, base+"[fec]\nenabled = true\ntarget = 0.0001\n")); err != nil {
 		t.Fatalf("fec target should validate: %v", err)
 	}
+	if err := validateYamabikoDoc(mustDoc(t, base+`max-rate = "30M"`+"\n")); err != nil {
+		t.Fatalf("max-rate should validate: %v", err)
+	}
+	if err := validateYamabikoDoc(mustDoc(t, base+`max-rate = "30"`+"\n")); err == nil {
+		t.Fatal("a max-rate without its unit validated")
+	}
 	for name, extra := range map[string]string{
 		"name and address rules together": "[route]\nrules = [\"cidr,8.8.8.0/24,direct\", \"suffix,example.com,direct\", \"domain,ads.example,block\", \"keyword,cdn,proxy\", \"list,cn.txt,direct\"]\n",
 		"names written out":               "[names]\nenabled = true\nauto = true\ndomestic = [\"223.5.5.5\"]\nprobe = [\"8.8.8.8\"]\nsubnet = \"101.80.0.0/16\"\n",
@@ -271,4 +277,71 @@ func TestControlFieldsRejectsUnknownJSONField(t *testing.T) {
 
 func postText(url, body string) (*http.Response, error) {
 	return http.Post(url, "text/plain", strings.NewReader(body))
+}
+
+// The look in a config: it needs the name to ask for and the udp transport, it
+// takes the obfuscation's place, and "none" is no look.
+func TestValidateTheLook(t *testing.T) {
+	t.Setenv("TSUBASA_PASSWORD", "")
+	base := `
+password = "pw"
+server = "198.51.100.4:443"
+tun-addr = "10.9.0.2/24"
+`
+	for name, extra := range map[string]string{
+		"the look with its name":                                       "look = \"quic\"\nlook-name = \"www.example.org\"\n",
+		"the TLS look over tcp":                                        "look = \"tls\"\nlook-name = \"www.example.org\"\ntransport = \"tcp\"\n",
+		"the TLS look under TCP headers":                               "look = \"tls\"\nlook-name = \"www.example.org\"\ntransport = \"faketcp\"\n",
+		"the look named for UDP where TCP headers are the fallback":    "look = \"quic\"\nlook-name = \"www.example.org\"\ntransport = \"faketcp-auto\"\n",
+		"the look named for UDP where TCP is the fallback":             "look = \"quic\"\nlook-name = \"www.example.org\"\ntransport = \"auto\"\n",
+		"no look, written none":                                        "look = \"none\"\n",
+		"a name kept without the look, as a form keeps what was typed": "look = \"none\"\nlook-name = \"www.example.org\"\n",
+	} {
+		if err := validateYamabikoDoc(mustDoc(t, base+extra)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, tc := range map[string]struct{ extra, want string }{
+		"the look without a name":         {"look = \"quic\"\n", "look-name"},
+		"the QUIC look over tcp":          {"look = \"quic\"\nlook-name = \"www.example.org\"\ntransport = \"tcp\"\n", `which is "tls"`},
+		"the TLS look over udp":           {"look = \"tls\"\nlook-name = \"www.example.org\"\n", `which is "quic"`},
+		"the QUIC look under TCP headers": {"look = \"quic\"\nlook-name = \"www.example.org\"\ntransport = \"faketcp\"\n", `which is "tls"`},
+		"a look and a TLS of its own":     {"look = \"tls\"\nlook-name = \"www.example.org\"\ntransport = \"tcp\"\ntcp-sni = \"www.example.org\"\n", "tcp-sni"},
+		"the look and the obfuscation":    {"look = \"quic\"\nlook-name = \"www.example.org\"\n[obfs]\nenabled = true\n", "obfuscation"},
+		"a look that is not one":          {"look = \"http\"\nlook-name = \"www.example.org\"\n", "look"},
+	} {
+		err := validateYamabikoDoc(mustDoc(t, base+tc.extra))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v; want an error containing %q", name, err, tc.want)
+		}
+	}
+}
+
+// The form shows no look as "none" and writes no look key for it; a look it
+// writes back as it was, with its name.
+func TestFieldsWriteTheLook(t *testing.T) {
+	plain := mustDoc(t, "password = \"pw\"\nserver = \"198.51.100.4:443\"\ntun-addr = \"10.9.0.2/24\"\n")
+	f := fieldsFromDoc(plain)
+	if f.Look != "none" || f.LookName != "" {
+		t.Fatalf("a config without a look reads as look %q, name %q", f.Look, f.LookName)
+	}
+	if out := composeTOML(f, "pw"); strings.Contains(out, "look") {
+		t.Fatalf("a form with no look wrote:\n%s", out)
+	}
+	f.Look, f.LookName = "quic", "www.example.org"
+	again := mustDoc(t, composeTOML(f, "pw"))
+	if again.Str("look", "") != "quic" || again.Str("look-name", "") != "www.example.org" {
+		t.Fatalf("the look written by the form reads back as %q, %q", again.Str("look", ""), again.Str("look-name", ""))
+	}
+	if err := validateYamabikoDoc(again); err != nil {
+		t.Fatal(err)
+	}
+	// The exits of such a config are probed by the look's handshake, to its name.
+	targets, _, err := checkTargets(again)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(targets) != 1 || targets[0].Look != "quic" || targets[0].SNI != "www.example.org" {
+		t.Fatalf("probe targets %+v", targets)
+	}
 }
